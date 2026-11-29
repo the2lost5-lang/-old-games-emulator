@@ -1,4 +1,4 @@
-package com.deinname.oldgamesemulator
+package com.TheLost69.oldgamesemulator
 
 import android.annotation.SuppressLint
 import android.content.Intent
