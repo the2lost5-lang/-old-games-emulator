@@ -10,6 +10,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      ORG_GRADLE_PROJECT_org.gradle.jvmargs: "-Xmx2048m -XX:MaxMetaspaceSize=512m"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,12 +22,12 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Use preinstalled Android SDK and accept licenses
+      - name: Configure Android SDK and accept licenses
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_SDK_ROOT=$ANDROID_HOME
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null 2>&1 || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses
 
       - name: Create Gradle wrapper if missing
         run: |
@@ -35,7 +37,7 @@ jobs:
           chmod +x ./gradlew
 
       - name: Build APK and AAB
-        run: ./gradlew assembleDebug bundleRelease --no-daemon --offline || ./gradlew assembleDebug bundleRelease --no-daemon
+        run: ./gradlew assembleDebug bundleRelease --no-daemon --stacktrace
 
       - name: Upload APK and AAB artifacts
         uses: actions/upload-artifact@v4
