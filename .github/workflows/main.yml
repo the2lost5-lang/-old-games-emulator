@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -19,11 +20,12 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+      - name: Use preinstalled Android SDK and accept licenses
+        run: |
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null 2>&1 || true
 
       - name: Create Gradle wrapper if missing
         run: |
@@ -33,7 +35,7 @@ jobs:
           chmod +x ./gradlew
 
       - name: Build APK and AAB
-        run: ./gradlew assembleDebug bundleRelease
+        run: ./gradlew assembleDebug bundleRelease --no-daemon --offline || ./gradlew assembleDebug bundleRelease --no-daemon
 
       - name: Upload APK and AAB artifacts
         uses: actions/upload-artifact@v4
