@@ -1,0 +1,3592 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Old_games_emulator.html – Old Games Emulator</title>
+    <!-- Tailwind CSS für responsives Layout -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- JSZip zum automatischen Entpacken von .zip ROM-Archiven -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Google Font Inter für Material You Optik -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        lemu: {
+                            bg: '#121316',
+                            surface: '#191A1F',
+                            card: '#1E2025',
+                            cardHover: '#26282F',
+                            border: '#2E3138',
+                            pill: '#9CA0B0',
+                            pillActive: '#A2A6B8',
+                            accent: '#B4C5FF',
+                            accentDark: '#1A2B56',
+                            text: '#E3E2E6',
+                            textMuted: '#90909A',
+                            gba: '#7CB342',
+                            snes: '#C66943',
+                            nes: '#D32F2F',
+                            gbc: '#8E24AA',
+                            gb: '#558B2F',
+                            sega: '#1976D2',
+                            n64: '#00897B',
+                            psx: '#5E35B1',
+                            psp: '#3949AB',
+                            nds: '#0288D1',
+                            arcade: '#F57C00'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background-color: #121316;
+            color: #E3E2E6;
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            pointer-events: auto;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #121316;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2E3138;
+            border-radius: 9999px;
+        }
+
+        /* Material You Toggle Switch */
+        .m3-switch {
+            position: relative;
+            display: inline-block;
+            width: 52px;
+            height: 32px;
+            flex-shrink: 0;
+        }
+        .m3-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .m3-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #2A2C33;
+            border: 2px solid #8E9099;
+            transition: .2s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 9999px;
+        }
+        .m3-slider:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 6px;
+            bottom: 6px;
+            background-color: #8E9099;
+            transition: .2s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 50%;
+        }
+        input:checked + .m3-slider {
+            background-color: #B4C5FF;
+            border-color: #B4C5FF;
+        }
+        input:checked + .m3-slider:before {
+            transform: translateX(20px);
+            width: 22px;
+            height: 22px;
+            left: 3px;
+            bottom: 3px;
+            background-color: #1A2B56;
+        }
+
+        /* Material You Range Slider */
+        input[type=range].m3-range {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range].m3-range:focus {
+            outline: none;
+        }
+        input[type=range].m3-range::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 14px;
+            cursor: pointer;
+            background: #363942;
+            border-radius: 9999px;
+        }
+        input[type=range].m3-range::-webkit-slider-thumb {
+            height: 28px;
+            width: 6px;
+            border-radius: 4px;
+            background: #B4C5FF;
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -7px;
+            box-shadow: 0 0 0 4px #121316;
+        }
+
+        /* Untere Navigationsleiste mit grauem/lavendelfarbenem Oval */
+        .nav-pill {
+            transition: background-color 0.2s ease, transform 0.15s ease;
+        }
+        .nav-item.active .nav-pill {
+            background-color: #A2A6B8;
+            color: #121316;
+        }
+        .nav-item.active .nav-label {
+            font-weight: 600;
+            color: #E3E2E6;
+        }
+
+        /* Strikte Click-Safety für Overlays & Modals im inaktiven Zustand */
+        #emulator-overlay {
+            position: fixed;
+            inset: 0;
+            background: #000000;
+            z-index: 100;
+            display: none;
+            flex-direction: column;
+            pointer-events: none;
+        }
+        #emulator-overlay.active {
+            display: flex;
+            pointer-events: auto;
+        }
+
+        #modal-backdrop {
+            pointer-events: none;
+        }
+        #modal-backdrop.is-open {
+            pointer-events: auto;
+        }
+
+        /* Konsolen- & spielspezifisches Kamera-/Layout-System */
+        #emulator-viewport {
+            transition: all 0.22s ease;
+        }
+        #game-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.22s ease;
+        }
+        .cam-mode-fit #ejs-player,
+        .cam-mode-fit canvas,
+        .cam-mode-fit video {
+            width: 100% !important;
+            height: 100% !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            object-fit: contain !important;
+        }
+        .cam-mode-stretch #ejs-player,
+        .cam-mode-stretch canvas,
+        .cam-mode-stretch video {
+            width: 100% !important;
+            height: 100% !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            object-fit: fill !important;
+        }
+        .cam-mode-wide169 #ejs-player,
+        .cam-mode-wide169 canvas,
+        .cam-mode-wide169 video {
+            aspect-ratio: 16 / 9 !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            width: auto !important;
+            height: auto !important;
+            object-fit: fill !important;
+        }
+        .cam-mode-classic43 #ejs-player,
+        .cam-mode-classic43 canvas,
+        .cam-mode-classic43 video {
+            aspect-ratio: 4 / 3 !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            width: auto !important;
+            height: auto !important;
+            object-fit: contain !important;
+        }
+
+        /* Dual-Screen (NDS) Side-by-Side im Querformat (Landscape) */
+        .nds-dual-landscape #game-container {
+            flex-direction: row !important;
+            gap: 8px;
+            padding: 6px;
+        }
+        .nds-dual-landscape #ejs-player,
+        .nds-dual-landscape canvas {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: contain !important;
+        }
+
+        /* Erweiterte Side-by-Side Dual-View / Split-Screen Layouts für DS & Mehr-Ansicht-Spiele */
+        .dual-view-landscape #game-container {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            grid-template-rows: 1fr !important;
+            align-items: stretch !important;
+            justify-items: stretch !important;
+            gap: 4px !important;
+            padding: 4px !important;
+            width: 100% !important;
+            height: 100% !important;
+        }
+        .dual-view-landscape #game-container > * {
+            width: 100% !important;
+            height: 100% !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+        }
+        .dual-view-landscape #ejs-player,
+        .dual-view-landscape canvas,
+        .dual-view-landscape video {
+            width: 100% !important;
+            height: 100% !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            object-fit: fill !important;
+        }
+        .dual-view-swap #game-container {
+            direction: rtl;
+        }
+        .dual-view-swap #game-container > * {
+            direction: ltr;
+        }
+        .dual-view-stacked #game-container {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 6px !important;
+            padding: 6px !important;
+        }
+
+        /* Bildschirmfilter */
+        .filter-crt::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.28) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.04), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.04));
+            z-index: 10;
+            background-size: 100% 3px, 4px 100%;
+            pointer-events: none;
+        }
+        .filter-lcd::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            inset: 0;
+            background-image: radial-gradient(rgba(0, 0, 0, 0.25) 1px, transparent 0);
+            background-size: 3px 3px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        /* Single-Game Performance Mode: Reduziert Hintergrund-Repaints, Blur & Effekte während des Spielens */
+        body.gameplay-active #top-bar,
+        body.gameplay-active main,
+        body.gameplay-active nav {
+            display: none !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+        }
+        body.gameplay-active #emulator-overlay {
+            will-change: auto;
+        }
+        body.gameplay-active #emulator-viewport,
+        body.gameplay-active #game-container,
+        body.gameplay-active #emulator-viewport *,
+        body.gameplay-active #game-container * {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            box-shadow: none !important;
+            transition: none !important;
+            animation: none !important;
+        }
+        body.perf-low-blur #emulator-overlay.perf-mode-on .filter-crt::after,
+        body.perf-low-blur #emulator-overlay.perf-mode-on .filter-lcd::after {
+            opacity: 0.35;
+        }
+
+        /* Max-FPS / Turbo-Fokus: schaltet beim aktiven Spiel kostspielige Filter, Schatten & Skalierungslast ab */
+        body.gameplay-active.turbo-focus-active #emulator-overlay .filter-crt::after,
+        body.gameplay-active.turbo-focus-active #emulator-overlay .filter-lcd::after {
+            display: none !important;
+            opacity: 0 !important;
+        }
+        body.gameplay-active.turbo-focus-active #emulator-viewport,
+        body.gameplay-active.turbo-focus-active #game-container {
+            image-rendering: pixelated;
+            transform: none !important;
+        }
+    </style>
+</head>
+<body class="bg-lemu-bg text-lemu-text min-h-screen flex flex-col">
+
+    <!-- ==================== OBERE APP-BAR ==================== -->
+    <header id="top-bar" class="sticky top-0 z-30 bg-lemu-bg/95 backdrop-blur-md px-4 py-3.5 flex items-center justify-between max-w-4xl w-full mx-auto">
+        <div id="header-title-container" class="flex items-center gap-2.5 flex-1 min-w-0">
+            <h1 id="page-title" class="text-[22px] font-normal tracking-tight text-lemu-text truncate">Old Games Emulator</h1>
+            <button type="button" id="btn-header-profile" title="Aktives Profil verwalten" class="flex items-center gap-1.5 bg-lemu-card hover:bg-lemu-cardHover border border-lemu-border px-2.5 py-1 rounded-full text-xs text-lemu-accent transition shrink-0 cursor-pointer">
+                <span id="header-profile-avatar" class="w-4 h-4 rounded-full bg-lemu-accent text-lemu-accentDark font-bold flex items-center justify-center text-[10px]">S1</span>
+                <span id="header-profile-name" class="max-w-[85px] truncate font-medium">Spieler 1</span>
+            </button>
+        </div>
+
+        <!-- Suchfeld (nur im Tab "Suche") -->
+        <div id="header-search-container" hidden class="hidden flex-1 mr-3">
+            <div class="relative flex items-center bg-[#25272E] rounded-full px-4 py-2.5 border border-transparent focus-within:border-lemu-pill transition">
+                <svg class="w-5 h-5 text-lemu-textMuted mr-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.3-4.3"></path>
+                </svg>
+                <input id="search-input" type="text" placeholder="Spielsuche..." class="bg-transparent border-none outline-none text-sm text-lemu-text placeholder-lemu-textMuted w-full">
+                <button type="button" id="search-clear-btn" hidden class="hidden text-lemu-textMuted hover:text-white ml-2 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Rechte Action-Buttons -->
+        <div class="flex items-center gap-1 shrink-0">
+            <button type="button" id="btn-top-add-rom" title="ROM- oder ZIP-Dateien sammeln" class="p-2.5 rounded-full hover:bg-lemu-card text-lemu-accent transition flex items-center gap-1 cursor-pointer">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                </svg>
+            </button>
+            <button type="button" id="btn-top-info" title="Info" class="p-2.5 rounded-full hover:bg-lemu-card text-lemu-text transition cursor-pointer">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="9.5"></circle>
+                    <path stroke-linecap="round" d="M12 11v5"></path>
+                    <circle cx="12" cy="7.5" r="0.8" fill="currentColor" stroke="none"></circle>
+                </svg>
+            </button>
+            <button type="button" id="settings-btn" title="Einstellungen" class="p-2.5 rounded-full hover:bg-lemu-card text-lemu-text transition cursor-pointer">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Versteckte Datei- & Ordner-Inputs (ohne HTML) -->
+    <input type="file" id="rom-file-input" multiple accept=".gba,.gbc,.gb,.nes,.unf,.unif,.sfc,.smc,.n64,.z64,.v64,.md,.gen,.smd,.bin,.iso,.cue,.chd,.cso,.pbp,.nds,.sms,.gg,.cdi,.gdi,.ccd,.mds,.32x,.3do,.col,.vb,.vboy,.a26,.a52,.a78,.j64,.jag,.lnx,.neo,.ngp,.ngc,.ws,.wsc,.pce,.7z,.zip,application/zip,application/x-zip-compressed" class="hidden">
+    <input type="file" id="rom-folder-input" webkitdirectory directory multiple class="hidden">
+    <input type="file" id="bios-file-input" multiple class="hidden">
+
+    <!-- ==================== HAUPTINHALT ==================== -->
+    <main class="flex-1 max-w-4xl w-full mx-auto px-4 pb-28">
+
+        <!-- OBEN: SAMMEL-LEISTE FÜR AUSGEWÄHLTE DATEIEN (DURCHSTEPPEN, MARKIEREN & "FERTIG") -->
+        <div id="staging-bar" hidden class="hidden mt-2 mb-4 bg-lemu-card border border-lemu-accent/40 rounded-2xl p-3.5 space-y-3 shadow-lg">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span id="staging-count-badge" class="bg-lemu-accent text-lemu-accentDark text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0">0 ausgewählt</span>
+                    <span id="staging-active-label" class="text-xs text-lemu-text font-medium truncate">Dateien zum Hinzufügen</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="btn-staging-prev" title="Vorherige Datei" class="p-1.5 rounded-full bg-[#2A2D35] hover:bg-[#363A45] text-lemu-text cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                    </button>
+                    <button type="button" id="btn-staging-next" title="Nächste Datei" class="p-1.5 rounded-full bg-[#2A2D35] hover:bg-[#363A45] text-lemu-text cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                    </button>
+                    <button type="button" id="btn-staging-add-more" class="text-xs bg-[#2A2D35] hover:bg-[#363A45] text-lemu-accent font-medium px-2.5 py-1.5 rounded-full cursor-pointer">
+                        + Mehr wählen
+                    </button>
+                    <button type="button" id="btn-staging-cancel" class="text-xs text-lemu-textMuted hover:text-rose-400 px-2 py-1.5 cursor-pointer">
+                        Verwerfen
+                    </button>
+                    <button type="button" id="btn-staging-done" class="text-xs bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold px-3.5 py-1.5 rounded-full shadow cursor-pointer">
+                        Fertig
+                    </button>
+                </div>
+            </div>
+
+            <div id="staging-chips-row" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+
+            <div id="staging-progress-wrap" hidden class="hidden space-y-1">
+                <div class="flex justify-between text-[11px] text-lemu-textMuted">
+                    <span id="staging-progress-text">Speichere Datei...</span>
+                    <span id="staging-progress-pct">0%</span>
+                </div>
+                <div class="w-full h-1.5 bg-[#2A2D35] rounded-full overflow-hidden">
+                    <div id="staging-progress-bar" class="h-full bg-lemu-accent transition-all duration-200" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 1. ANSICHT: STARTSEITE -->
+        <section id="view-home" class="space-y-7 pt-2">
+            <div id="empty-library-banner" class="bg-lemu-card border border-lemu-border rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <h2 class="text-base font-semibold text-lemu-text">Spiele (ROMs & ZIPs) sammeln & hinzufügen</h2>
+                    <p class="text-xs text-lemu-textMuted leading-relaxed">
+                        Wähle eine oder mehrere ROM- oder ZIP-Dateien aus. Sie erscheinen oben in der Sammel-Leiste und werden mit <strong class="text-lemu-text">Fertig</strong> jeweils als eine Datei gespeichert und gestartet.
+                    </p>
+                </div>
+                <div class="flex flex-wrap gap-2 shrink-0 w-full sm:w-auto">
+                    <button type="button" id="btn-banner-pick-rom" class="flex-1 sm:flex-initial bg-lemu-accent hover:opacity-90 text-lemu-accentDark font-semibold text-xs px-4 py-2.5 rounded-full transition cursor-pointer">
+                        Dateien auswählen
+                    </button>
+                    <button type="button" id="btn-banner-pick-folder" class="flex-1 sm:flex-initial bg-[#2A2D35] hover:bg-[#343842] text-lemu-text font-medium text-xs px-4 py-2.5 rounded-full transition cursor-pointer">
+                        Ordner wählen
+                    </button>
+                </div>
+            </div>
+
+            <div>
+                <h2 class="text-sm font-medium text-lemu-text mb-3.5 px-0.5">Verlauf</h2>
+                <div id="home-recent-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+                <p id="home-recent-empty" hidden class="hidden text-xs text-lemu-textMuted py-4 px-1">Noch keine Spiele im Verlauf. Wähle ein Spiel aus oder füge ROMs/ZIPs hinzu.</p>
+            </div>
+
+            <div>
+                <h2 class="text-sm font-medium text-lemu-text mb-3.5 px-0.5">Favoriten</h2>
+                <div id="home-favorites-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+                <p id="home-favorites-empty" hidden class="hidden text-xs text-lemu-textMuted py-4 px-1">Keine Favoriten vorhanden. Tippe auf das Herz-Symbol bei einem Spiel.</p>
+            </div>
+
+            <div id="home-all-section">
+                <div class="flex items-center justify-between mb-3.5 px-0.5">
+                    <h2 class="text-sm font-medium text-lemu-text">Alle Spiele (<span id="total-games-count">0</span>)</h2>
+                    <button type="button" id="btn-home-add-more" class="text-xs text-lemu-accent hover:underline cursor-pointer">+ Dateien sammeln</button>
+                </div>
+                <div id="home-all-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+            </div>
+        </section>
+
+        <!-- 2. ANSICHT: FAVORITEN -->
+        <section id="view-favorites" hidden class="hidden pt-2">
+            <div id="favorites-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+            <div id="favorites-empty" hidden class="hidden flex flex-col items-center justify-center py-24 text-center">
+                <svg class="w-12 h-12 text-lemu-textMuted/40 mb-3" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+                </svg>
+                <p class="text-sm text-lemu-textMuted">Noch keine Favoriten gespeichert</p>
+                <p class="text-xs text-lemu-textMuted/70 mt-1">Markiere Spiele mit einem Herz, um sie hier schnell zu finden.</p>
+            </div>
+        </section>
+
+        <!-- 3. ANSICHT: SYSTEME -->
+        <section id="view-systems" hidden class="hidden pt-2 space-y-5">
+            <div id="system-detail-header" hidden class="hidden flex items-center justify-between bg-lemu-card border border-lemu-border rounded-2xl p-3.5">
+                <div class="flex items-center gap-3">
+                    <button type="button" id="btn-close-system-filter" class="p-2 rounded-full hover:bg-lemu-cardHover text-lemu-text cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                    </button>
+                    <div>
+                        <h3 id="system-detail-title" class="text-base font-semibold text-lemu-text">System</h3>
+                        <p id="system-detail-subtitle" class="text-xs text-lemu-textMuted">0 Spiele</p>
+                    </div>
+                </div>
+                <button type="button" id="btn-system-add-rom" class="text-xs bg-lemu-accent text-lemu-accentDark font-semibold px-3.5 py-2 rounded-full cursor-pointer">
+                    + Dateien laden
+                </button>
+            </div>
+
+            <div id="systems-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+            <div id="system-games-grid" hidden class="hidden grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+        </section>
+
+        <!-- 4. ANSICHT: SUCHE -->
+        <section id="view-search" hidden class="hidden pt-2">
+            <div id="search-placeholder" class="flex flex-col items-center justify-center py-36 text-center">
+                <p class="text-base text-lemu-text font-normal">Spielsuche</p>
+                <p class="text-xs text-lemu-textMuted mt-1">Gib oben den Namen eines Spiels oder einer Konsole ein</p>
+            </div>
+            <div id="search-results-grid" hidden class="hidden grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+        </section>
+
+        <!-- 5. ANSICHT: EINSTELLUNGEN -->
+        <section id="view-settings" hidden class="hidden pt-1 space-y-4">
+            <div class="flex items-center justify-between mb-2">
+                <button type="button" id="btn-settings-back" class="flex items-center gap-2 text-xs text-lemu-accent hover:underline py-1 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                    Zurück zur Übersicht
+                </button>
+                <span class="text-[11px] text-emerald-400 flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+                    Dauerhafter Speicher aktiv
+                </span>
+            </div>
+
+            <!-- SEKTION: PROFILE & ACCOUNTS -->
+            <div class="bg-lemu-surface border border-lemu-border rounded-2xl p-4 space-y-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-semibold text-lemu-accent tracking-wide">Profile & Accounts</h3>
+                    <button type="button" id="btn-create-profile" class="text-xs bg-lemu-accent text-lemu-accentDark font-semibold px-3 py-1.5 rounded-full hover:opacity-90 transition cursor-pointer">
+                        + Neues Profil
+                    </button>
+                </div>
+                <p class="text-xs text-lemu-textMuted">
+                    Jedes Profil speichert eigene Favoriten, eigenen Spielverlauf, eigene Einstellungen und eigene Spielstände dauerhaft getrennt.
+                </p>
+                <div id="profiles-list" class="space-y-2.5"></div>
+            </div>
+
+            <!-- SEKTION: ROMs -->
+            <div class="bg-lemu-surface border border-lemu-border rounded-2xl p-4 space-y-4">
+                <h3 class="text-xs font-semibold text-lemu-accent tracking-wide">ROMs</h3>
+                
+                <div id="btn-settings-dir" class="cursor-pointer hover:bg-lemu-card/60 -mx-2 px-2 py-2 rounded-xl transition">
+                    <div class="text-[15px] text-lemu-text font-normal">Verzeichnis & mehrere ZIP-Dateien wählen</div>
+                    <div id="settings-rom-dir" class="text-xs text-lemu-textMuted mt-0.5 truncate">
+                        /Speicher/Emulated/0/ROMs (Tippen: Ordner oder mehrere ZIPs wählen)
+                    </div>
+                </div>
+
+                <div id="btn-settings-files" class="cursor-pointer hover:bg-lemu-card/60 -mx-2 px-2 py-2 rounded-xl transition">
+                    <div class="text-[15px] text-lemu-text font-normal">ROM- oder ZIP-Dateien sammeln & importieren</div>
+                    <div class="text-xs text-lemu-textMuted mt-0.5">
+                        Wähle eine oder mehrere Dateien aus, schalte oben durch sie durch und bestätige mit „Fertig“
+                    </div>
+                </div>
+
+                <div id="btn-settings-rescan" class="cursor-pointer hover:bg-lemu-card/60 -mx-2 px-2 py-2 rounded-xl transition flex items-center justify-between">
+                    <div>
+                        <div class="text-[15px] text-lemu-text font-normal">Erneut scannen</div>
+                        <div id="settings-scan-status" class="text-xs text-lemu-textMuted mt-0.5">Alle gespeicherten Spiele & Cover aktualisieren</div>
+                    </div>
+                    <svg id="rescan-icon" class="w-5 h-5 text-lemu-textMuted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                </div>
+            </div>
+
+            <!-- SEKTION: ALLGEMEIN -->
+            <div class="bg-lemu-surface border border-lemu-border rounded-2xl p-4 space-y-5">
+                <h3 class="text-xs font-semibold text-lemu-accent tracking-wide">Allgemein</h3>
+
+                <div class="flex items-center justify-between gap-4">
+                    <div>
+                        <div class="text-[15px] text-lemu-text">Zustand automatisch speichern</div>
+                        <div class="text-xs text-lemu-textMuted mt-0.5">Spielstand bei Beenden, Tab-Wechsel oder Verlassen automatisch sichern</div>
+                    </div>
+                    <label class="m3-switch">
+                        <input type="checkbox" id="opt-autosave" checked>
+                        <span class="m3-slider"></span>
+                    </label>
+                </div>
+
+                <div class="flex items-center justify-between gap-4">
+                    <div>
+                        <div class="text-[15px] text-lemu-text">Spielstand beim Start fortsetzen</div>
+                        <div class="text-xs text-lemu-textMuted mt-0.5">Gespeicherten Zustand beim erneuten Öffnen automatisch wiederherstellen</div>
+                    </div>
+                    <label class="m3-switch">
+                        <input type="checkbox" id="opt-autoload-state" checked>
+                        <span class="m3-slider"></span>
+                    </label>
+                </div>
+
+                <div class="flex items-center justify-between gap-4">
+                    <div>
+                        <div class="text-[15px] text-lemu-text">Immersive-Modus</div>
+                        <div class="text-xs text-lemu-textMuted mt-0.5">Dynamische Farben des Hintergrunds basierend auf Spielvisuellen</div>
+                    </div>
+                    <label class="m3-switch">
+                        <input type="checkbox" id="opt-immersive">
+                        <span class="m3-slider"></span>
+                    </label>
+                </div>
+
+                <div class="flex items-center justify-between gap-4">
+                    <div>
+                        <div class="text-[15px] text-lemu-text">HD-Modus</div>
+                        <div class="text-xs text-lemu-textMuted mt-0.5">Hochskalierungsfilter nach Bearbeitung anwenden</div>
+                    </div>
+                    <label class="m3-switch">
+                        <input type="checkbox" id="opt-hdmode">
+                        <span class="m3-slider"></span>
+                    </label>
+                </div>
+
+                <div id="hd-quality-container" class="opacity-50 transition-opacity">
+                    <div class="flex justify-between items-center mb-1">
+                        <div class="text-[15px] text-lemu-text">HD-Modus Qualität</div>
+                        <span id="hd-quality-val" class="text-xs text-lemu-accent font-medium">2x</span>
+                    </div>
+                    <div class="text-xs text-lemu-textMuted mb-3">Qualität des HD-Modus anpassen</div>
+                    <input type="range" id="opt-hdquality" min="1" max="4" step="1" value="2" disabled class="m3-range">
+                </div>
+
+                <div class="flex items-center justify-between gap-4">
+                    <div>
+                        <div class="text-[15px] text-lemu-text">Single-Game Performance Modus</div>
+                        <div class="text-xs text-lemu-textMuted mt-0.5">Fokussiert Leistung auf das aktive Spiel & reduziert Lags/Skalierungslast</div>
+                    </div>
+                    <label class="m3-switch">
+                        <input type="checkbox" id="opt-perfmode" checked>
+                        <span class="m3-slider"></span>
+                    </label>
+                </div>
+
+                <div class="flex items-center justify-between gap-4">
+                    <div>
+                        <div class="text-[15px] text-lemu-text">Max-FPS Turbo-Fokus (1x Render-Cap)</div>
+                        <div class="text-xs text-lemu-textMuted mt-0.5">Begrenzt Pixel-Skalierung strikt auf 1x & blendet Zusatzfilter im Spiel aus</div>
+                    </div>
+                    <label class="m3-switch">
+                        <input type="checkbox" id="opt-turbofocus" checked>
+                        <span class="m3-slider"></span>
+                    </label>
+                </div>
+
+                <div id="btn-settings-filter" class="cursor-pointer hover:bg-lemu-card/60 -mx-2 px-2 py-2 rounded-xl transition">
+                    <div class="text-[15px] text-lemu-text">Anzeigefilter</div>
+                    <div id="settings-filter-val" class="text-xs text-lemu-textMuted mt-0.5">Automatisch</div>
+                </div>
+            </div>
+
+            <!-- SEKTION: EINGABE -->
+            <div class="bg-lemu-surface border border-lemu-border rounded-2xl p-4 space-y-4">
+                <h3 class="text-xs font-semibold text-lemu-accent tracking-wide">Eingabe</h3>
+
+                <div class="flex items-center justify-between gap-4">
+                    <div>
+                        <div class="text-[15px] text-lemu-text">Vibrieren bei Berührung</div>
+                        <div class="text-xs text-lemu-textMuted mt-0.5">Drücken (Haptisches Feedback auf Touchscreens)</div>
+                    </div>
+                    <label class="m3-switch">
+                        <input type="checkbox" id="opt-vibrate" checked>
+                        <span class="m3-slider"></span>
+                    </label>
+                </div>
+
+                <div id="btn-settings-controls" class="cursor-pointer hover:bg-lemu-card/60 -mx-2 px-2 py-2 rounded-xl transition">
+                    <div class="text-[15px] text-lemu-text">Externe Geräte & Steuerung</div>
+                    <div class="text-xs text-lemu-textMuted mt-0.5">Konfiguriere externe Controller, Touch-Overlay und Tastaturen</div>
+                </div>
+            </div>
+
+            <!-- SEKTION: SONSTIGES -->
+            <div class="bg-lemu-surface border border-lemu-border rounded-2xl p-4 space-y-4">
+                <h3 class="text-xs font-semibold text-lemu-accent tracking-wide">Sonstiges</h3>
+
+                <div id="btn-settings-cores" class="cursor-pointer hover:bg-lemu-card/60 -mx-2 px-2 py-2 rounded-xl transition">
+                    <div class="text-[15px] text-lemu-text">Kerne ändern</div>
+                    <div class="text-xs text-lemu-textMuted mt-0.5">Wähle aus, welcher Emulations-Kern einem System zugeordnet ist</div>
+                </div>
+
+                <div id="btn-settings-bios" class="cursor-pointer hover:bg-lemu-card/60 -mx-2 px-2 py-2 rounded-xl transition">
+                    <div class="text-[15px] text-lemu-text">BIOS</div>
+                    <div id="settings-bios-status" class="text-xs text-lemu-textMuted mt-0.5">Zeige erkannte und unterstützte BIOS-Dateien (Optional hochladen)</div>
+                </div>
+
+                <div id="btn-settings-storage" class="cursor-pointer hover:bg-lemu-card/60 -mx-2 px-2 py-2 rounded-xl transition">
+                    <div class="text-[15px] text-lemu-text">Erweiterte Einstellungen & Speicher</div>
+                    <div class="text-xs text-lemu-textMuted mt-0.5">Speicherplatz verwalten, Backups & System-Infos</div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==================== UNTERE NAVIGATIONSLEISTE ==================== -->
+    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-lemu-surface border-t border-lemu-border/60">
+        <div class="max-w-4xl mx-auto grid grid-cols-4 h-[74px] items-center px-2">
+            <button type="button" id="nav-home" data-nav="home" class="nav-item active flex flex-col items-center justify-center gap-1 py-1.5 cursor-pointer group">
+                <div class="nav-pill w-16 h-8 rounded-full flex items-center justify-center text-lemu-textMuted group-hover:bg-lemu-card">
+                    <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M12 3L4 9v12h5v-7h6v7h5V9l-8-6z"/>
+                    </svg>
+                </div>
+                <span class="nav-label text-[11px] text-lemu-textMuted">Startseite</span>
+            </button>
+
+            <button type="button" id="nav-favorites" data-nav="favorites" class="nav-item flex flex-col items-center justify-center gap-1 py-1.5 cursor-pointer group">
+                <div class="nav-pill w-16 h-8 rounded-full flex items-center justify-center text-lemu-textMuted group-hover:bg-lemu-card">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"/>
+                    </svg>
+                </div>
+                <span class="nav-label text-[11px] text-lemu-textMuted">Favoriten</span>
+            </button>
+
+            <button type="button" id="nav-systems" data-nav="systems" class="nav-item flex flex-col items-center justify-center gap-1 py-1.5 cursor-pointer group">
+                <div class="nav-pill w-16 h-8 rounded-full flex items-center justify-center text-lemu-textMuted group-hover:bg-lemu-card">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <rect x="2" y="6" width="20" height="12" rx="3"/>
+                        <path stroke-linecap="round" d="M6 12h4M8 10v4"/>
+                        <circle cx="15" cy="11" r="1" fill="currentColor" stroke="none"/>
+                        <circle cx="18" cy="13" r="1" fill="currentColor" stroke="none"/>
+                    </svg>
+                </div>
+                <span class="nav-label text-[11px] text-lemu-textMuted">Systeme</span>
+            </button>
+
+            <button type="button" id="nav-search" data-nav="search" class="nav-item flex flex-col items-center justify-center gap-1 py-1.5 cursor-pointer group">
+                <div class="nav-pill w-16 h-8 rounded-full flex items-center justify-center text-lemu-textMuted group-hover:bg-lemu-card">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <circle cx="11" cy="11" r="7.5"/>
+                        <path stroke-linecap="round" d="m20.5 20.5-4.2-4.2"/>
+                    </svg>
+                </div>
+                <span class="nav-label text-[11px] text-lemu-textMuted">Suche</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== EMULATOR SPIEL-BILDSCHIRM OVERLAY ==================== -->
+    <div id="emulator-overlay" hidden>
+        <div class="bg-[#191A1F] border-b border-[#2E3138] px-4 py-2.5 flex items-center justify-between z-20 shrink-0 gap-2 overflow-x-auto">
+            <div class="flex items-center gap-2.5 min-w-0 shrink-0">
+                <button type="button" id="btn-exit-emulator" class="flex items-center gap-1.5 bg-[#2A2D35] hover:bg-[#363A45] text-white text-xs font-medium px-3 py-1.5 rounded-full transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                    Beenden
+                </button>
+                <div class="min-w-0">
+                    <div id="emu-game-title" class="text-sm font-semibold text-white truncate max-w-[160px] sm:max-w-xs">Spieltitel</div>
+                    <div id="emu-game-system" class="text-[11px] text-lemu-accent truncate max-w-[160px] sm:max-w-xs">System • Profil: Spieler 1</div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" id="btn-quick-save-state" title="Spielstand sofort speichern" class="flex items-center gap-1 bg-[#2A2D35] hover:bg-[#363A45] text-lemu-accent text-xs font-medium px-2.5 py-1.5 rounded-full transition cursor-pointer">
+                    <span>Speichern</span>
+                </button>
+                <button type="button" id="btn-load-save-state" title="Letzten Spielstand laden" class="flex items-center gap-1 bg-[#2A2D35] hover:bg-[#363A45] text-emerald-300 text-xs font-medium px-2.5 py-1.5 rounded-full transition cursor-pointer">
+                    <span>Laden</span>
+                </button>
+                <button type="button" id="btn-reset-game-start" title="Spiel von Anfang starten" class="flex items-center gap-1 bg-[#2A2D35] hover:bg-[#363A45] text-amber-300 text-xs font-medium px-2.5 py-1.5 rounded-full transition cursor-pointer">
+                    <span>Neu</span>
+                </button>
+                <button type="button" id="btn-perf-mode-toggle" title="High-FPS / Performance Modus umschalten" class="flex items-center gap-1 bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-semibold px-2.5 py-1.5 rounded-full transition cursor-pointer">
+                    <span>FPS-Boost</span>
+                </button>
+                <button type="button" id="btn-camera-layout-menu" title="Kamera & Layout anpassen" class="flex items-center gap-1 bg-[#2A2D35] hover:bg-[#363A45] text-lemu-accent text-xs font-medium px-3 py-1.5 rounded-full transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"/></svg>
+                    <span id="emu-camera-badge" class="hidden sm:inline">Kamera</span>
+                </button>
+                <button type="button" id="btn-fullscreen-emulator" title="Vollbild" class="p-2 rounded-full bg-[#2A2D35] hover:bg-[#363A45] text-white cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <div id="emulator-viewport" class="relative flex-1 w-full h-full bg-black flex items-center justify-center overflow-hidden">
+            <div id="game-container" class="w-full h-full"></div>
+        </div>
+    </div>
+
+    <!-- ==================== MODALE DIALOGE ==================== -->
+    <div id="modal-backdrop" hidden class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div id="modal-box" class="bg-lemu-surface border border-lemu-border rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between gap-2">
+                <h3 id="modal-title" class="text-lg font-semibold text-lemu-text truncate">Titel</h3>
+                <button type="button" id="btn-modal-close" class="p-1.5 rounded-full hover:bg-lemu-card text-lemu-textMuted shrink-0 cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div id="modal-content" class="text-sm text-lemu-textMuted space-y-3 max-h-[65vh] overflow-y-auto pr-1"></div>
+            <div id="modal-footer" class="flex justify-end gap-2 pt-2"></div>
+        </div>
+    </div>
+
+    <!-- Toast Benachrichtigung -->
+    <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-[#2E3138] text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg border border-white/10 opacity-0 pointer-events-none transition-opacity duration-300 text-center max-w-[90vw]">
+        Nachricht
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. KONSOLEN-DEFINITIONEN & RETRO-ICONS (OHNE HTML5)
+         * ============================================================================
+         */
+        const SYSTEMS = {
+            gba: {
+                id: 'gba', name: 'Game Boy Advance', short: 'GBA', vendor: 'Nintendo',
+                color: '#7CB342', core: 'gba', extensions: ['gba'],
+                defaultCamera: { mode: 'fit', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '3:2 Breit-Handheld' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <path d="M22,12 C10,12 6,22 6,35 C6,48 10,58 22,58 L98,58 C110,58 114,48 114,35 C114,22 110,12 98,12 Z" />
+                        <rect x="36" y="18" width="48" height="34" rx="2" />
+                        <path d="M20,28 v12 M14,34 h12" stroke-width="3" stroke-linecap="round"/>
+                        <circle cx="96" cy="31" r="3.5" />
+                        <circle cx="105" cy="27" r="3.5" />
+                      </svg>`
+            },
+            snes: {
+                id: 'snes', name: 'Super Nintendo', short: 'SNES', vendor: 'Nintendo',
+                color: '#C66943', core: 'snes', extensions: ['sfc', 'smc'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 TV-Klassik' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <path d="M32,16 L88,16 A22,22 0 1,1 80,56 L72,48 L48,48 L40,56 A22,22 0 1,1 32,16 Z" />
+                        <path d="M27,28 v12 M21,34 h12" stroke-width="3" stroke-linecap="round"/>
+                        <circle cx="92" cy="26" r="3.2" />
+                        <circle cx="100" cy="34" r="3.2" />
+                        <circle cx="84" cy="34" r="3.2" />
+                        <circle cx="92" cy="42" r="3.2" />
+                      </svg>`
+            },
+            nes: {
+                id: 'nes', name: 'Nintendo (NES)', short: 'NES', vendor: 'Nintendo',
+                color: '#D32F2F', core: 'nes', extensions: ['nes', 'unf', 'unif'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Röhren-TV' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="12" y="16" width="96" height="40" rx="4" />
+                        <rect x="44" y="24" width="32" height="24" rx="2" />
+                        <path d="M26,29 v14 M19,36 h14" stroke-width="3" stroke-linecap="round"/>
+                        <circle cx="88" cy="39" r="4" />
+                        <circle cx="99" cy="39" r="4" />
+                      </svg>`
+            },
+            gbc: {
+                id: 'gbc', name: 'Game Boy Color', short: 'GBC', vendor: 'Nintendo',
+                color: '#8E24AA', core: 'gb', extensions: ['gbc'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '10:9 Color-Screen' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="34" y="6" width="52" height="58" rx="6" />
+                        <rect x="42" y="13" width="36" height="24" rx="2" />
+                        <path d="M47,45 v8 M43,49 h8" stroke-width="2.5" stroke-linecap="round"/>
+                        <circle cx="75" cy="46" r="2.8" />
+                        <circle cx="68" cy="51" r="2.8" />
+                      </svg>`
+            },
+            gb: {
+                id: 'gb', name: 'Game Boy', short: 'GB', vendor: 'Nintendo',
+                color: '#558B2F', core: 'gb', extensions: ['gb'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '10:9 DMG-Screen' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="34" y="6" width="52" height="58" rx="5" />
+                        <rect x="42" y="13" width="36" height="24" rx="1" />
+                        <path d="M47,45 v8 M43,49 h8" stroke-width="2.5" stroke-linecap="round"/>
+                        <circle cx="75" cy="46" r="2.8" />
+                        <circle cx="68" cy="51" r="2.8" />
+                      </svg>`
+            },
+            sms: {
+                id: 'sms', name: 'Sega Master System', short: 'SMS', vendor: 'Sega',
+                color: '#0277BD', core: 'sms', extensions: ['sms'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Master System' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="16" y="16" width="88" height="38" rx="4" />
+                        <path d="M26,28 v12 M20,34 h12" stroke-width="2.5" stroke-linecap="round"/>
+                        <circle cx="84" cy="34" r="4" />
+                        <circle cx="95" cy="34" r="4" />
+                      </svg>`
+            },
+            gg: {
+                id: 'gg', name: 'Sega Game Gear', short: 'GG', vendor: 'Sega',
+                color: '#00838F', core: 'gg', extensions: ['gg'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Game Gear' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="10" y="16" width="100" height="38" rx="8" />
+                        <rect x="36" y="21" width="48" height="28" rx="2" />
+                        <circle cx="94" cy="31" r="3" />
+                        <circle cx="94" cy="40" r="3" />
+                      </svg>`
+            },
+            sega: {
+                id: 'sega', name: 'Sega Mega Drive', short: 'MD', vendor: 'Sega',
+                color: '#1976D2', core: 'segaMD', extensions: ['md', 'gen', 'smd'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Mega-Drive' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <path d="M26,18 C45,12 75,12 94,18 C108,23 112,42 102,52 C92,60 80,46 60,46 C40,46 28,60 18,52 C8,42 12,23 26,18 Z" />
+                        <circle cx="30" cy="34" r="9" />
+                        <circle cx="82" cy="36" r="3" />
+                        <circle cx="91" cy="32" r="3" />
+                        <circle cx="100" cy="28" r="3" />
+                      </svg>`
+            },
+            sega32x: {
+                id: 'sega32x', name: 'Sega 32X', short: '32X', vendor: 'Sega',
+                color: '#1565C0', core: 'sega32X', extensions: ['32x'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 32X' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="18" y="16" width="84" height="38" rx="4" />
+                        <path d="M30,26 h60 M30,35 h60 M30,44 h60" stroke-width="2"/>
+                      </svg>`
+            },
+            segacd: {
+                id: 'segacd', name: 'Sega CD', short: 'SCD', vendor: 'Sega',
+                color: '#0D47A1', core: 'segaCD', extensions: ['cue', 'chd'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Sega CD' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <circle cx="60" cy="35" r="22" />
+                        <circle cx="60" cy="35" r="6" />
+                      </svg>`
+            },
+            saturn: {
+                id: 'saturn', name: 'Sega Saturn', short: 'SAT', vendor: 'Sega',
+                color: '#283593', core: 'saturn', extensions: ['ccd', 'mds'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Saturn' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <ellipse cx="60" cy="35" rx="34" ry="12" />
+                        <circle cx="60" cy="35" r="14" />
+                      </svg>`
+            },
+            dreamcast: {
+                id: 'dreamcast', name: 'Sega Dreamcast', short: 'DC', vendor: 'Sega',
+                color: '#EF6C00', core: 'dreamcast', extensions: ['cdi', 'gdi'],
+                defaultCamera: { mode: 'fit', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 / 16:9 Dreamcast' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <circle cx="60" cy="35" r="20" />
+                        <path d="M40,35 C52,22 68,22 80,35" stroke-width="3" stroke-linecap="round"/>
+                      </svg>`
+            },
+            n64: {
+                id: 'n64', name: 'Nintendo 64', short: 'N64', vendor: 'Nintendo',
+                color: '#00897B', core: 'n64', extensions: ['n64', 'z64', 'v64'],
+                defaultCamera: { mode: 'fit', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 / 3D-Kamera' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <path d="M22,16 L98,16 L104,48 L92,50 L84,36 L68,36 L64,58 L56,58 L52,36 L36,36 L28,50 L16,48 Z" />
+                        <circle cx="60" cy="27" r="4.5" />
+                        <path d="M32,23 v8 M28,27 h8" stroke-width="2.5" stroke-linecap="round"/>
+                      </svg>`
+            },
+            psx: {
+                id: 'psx', name: 'PlayStation 1', short: 'PS1', vendor: 'Sony',
+                color: '#5E35B1', core: 'psx', extensions: ['bin', 'iso', 'pbp'],
+                defaultCamera: { mode: 'fit', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 / 3D-Ansicht' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <path d="M28,18 L44,18 L48,22 L72,22 L76,18 L92,18 L102,52 L90,56 L78,40 L42,40 L30,56 L18,52 Z" />
+                        <path d="M32,26 v8 M28,30 h8" stroke-width="2.5" stroke-linecap="round"/>
+                        <circle cx="88" cy="30" r="5" />
+                      </svg>`
+            },
+            psp: {
+                id: 'psp', name: 'Sony PSP', short: 'PSP', vendor: 'Sony',
+                color: '#3949AB', core: 'psp', extensions: ['cso'],
+                defaultCamera: { mode: 'wide169', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '16:9 PSP Handheld' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="10" y="18" width="100" height="34" rx="10" />
+                        <rect x="34" y="22" width="52" height="26" rx="2" />
+                        <circle cx="22" cy="35" r="4" />
+                        <circle cx="96" cy="28" r="2.2" />
+                        <circle cx="102" cy="34" r="2.2" />
+                        <circle cx="96" cy="40" r="2.2" />
+                        <circle cx="90" cy="34" r="2.2" />
+                      </svg>`
+            },
+            nds: {
+                id: 'nds', name: 'Nintendo DS', short: 'NDS', vendor: 'Nintendo',
+                color: '#0288D1', core: 'nds', extensions: ['nds'],
+                defaultCamera: { mode: 'fit', dualMode: 'side_by_side_landscape', swapScreens: false, scale: 1.0, aspectLabel: 'Dual-Screen (Quer: Nebeneinander)' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="28" y="6" width="64" height="26" rx="3" />
+                        <rect x="28" y="36" width="64" height="28" rx="3" />
+                        <path d="M36,46 v8 M32,50 h8" stroke-width="2"/>
+                        <circle cx="84" cy="47" r="2" />
+                        <circle cx="84" cy="53" r="2" />
+                      </svg>`
+            },
+            virtualboy: {
+                id: 'virtualboy', name: 'Nintendo Virtual Boy', short: 'VB', vendor: 'Nintendo',
+                color: '#C62828', core: 'vb', extensions: ['vb', 'vboy'],
+                defaultCamera: { mode: 'fit', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: 'Red-Mono / 3D' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <path d="M18,22 L102,22 L96,46 L24,46 Z" />
+                        <rect x="32" y="28" width="20" height="12" rx="2" />
+                        <rect x="68" y="28" width="20" height="12" rx="2" />
+                      </svg>`
+            },
+            atari2600: {
+                id: 'atari2600', name: 'Atari 2600', short: '2600', vendor: 'Atari',
+                color: '#6D4C41', core: 'atari2600', extensions: ['a26'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Atari 2600' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="14" y="18" width="92" height="36" rx="4" />
+                        <path d="M22,27 h76 M22,36 h76" stroke-width="2"/>
+                        <circle cx="32" cy="46" r="3" />
+                        <circle cx="44" cy="46" r="3" />
+                      </svg>`
+            },
+            atari5200: {
+                id: 'atari5200', name: 'Atari 5200', short: '5200', vendor: 'Atari',
+                color: '#455A64', core: 'atari5200', extensions: ['a52'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Atari 5200' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="16" y="18" width="88" height="36" rx="4" />
+                        <path d="M24,26 h72 M24,34 h72" stroke-width="2"/>
+                        <circle cx="88" cy="44" r="3" />
+                      </svg>`
+            },
+            atari7800: {
+                id: 'atari7800', name: 'Atari 7800', short: '7800', vendor: 'Atari',
+                color: '#546E7A', core: 'atari7800', extensions: ['a78'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Atari 7800' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="16" y="18" width="88" height="36" rx="4" />
+                        <circle cx="82" cy="36" r="4" />
+                        <circle cx="94" cy="36" r="4" />
+                      </svg>`
+            },
+            jaguar: {
+                id: 'jaguar', name: 'Atari Jaguar', short: 'JAG', vendor: 'Atari',
+                color: '#B71C1C', core: 'virtualjaguar', extensions: ['j64', 'jag'],
+                defaultCamera: { mode: 'fit', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 64-Bit' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="24" y="12" width="72" height="46" rx="6" />
+                        <circle cx="42" cy="26" r="5" />
+                        <circle cx="78" cy="24" r="3" />
+                        <circle cx="86" cy="30" r="3" />
+                        <circle cx="78" cy="36" r="3" />
+                      </svg>`
+            },
+            lynx: {
+                id: 'lynx', name: 'Atari Lynx', short: 'LYNX', vendor: 'Atari',
+                color: '#37474F', core: 'handy', extensions: ['lnx'],
+                defaultCamera: { mode: 'fit', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '16:9 Lynx-Screen' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="10" y="18" width="100" height="34" rx="8" />
+                        <rect x="36" y="22" width="48" height="26" rx="2" />
+                        <path d="M22,30 v10 M17,35 h10" stroke-width="2.5" stroke-linecap="round"/>
+                        <circle cx="96" cy="35" r="4" />
+                      </svg>`
+            },
+            pce: {
+                id: 'pce', name: 'PC Engine / TurboGrafx-16', short: 'PCE', vendor: 'NEC / Hudson',
+                color: '#D84315', core: 'pce', extensions: ['pce'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 PC Engine' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="16" y="16" width="88" height="38" rx="6" />
+                        <circle cx="38" cy="35" r="7" />
+                        <circle cx="80" cy="35" r="4" />
+                        <circle cx="92" cy="35" r="4" />
+                      </svg>`
+            },
+            arcade: {
+                id: 'arcade', name: 'Arcade / MAME', short: 'ARC', vendor: 'MAME / FBNeo',
+                color: '#F57C00', core: 'fbneo', extensions: ['7z'],
+                defaultCamera: { mode: 'fit', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: 'Automatisch' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="22" y="18" width="76" height="36" rx="5" />
+                        <circle cx="42" cy="18" r="5" />
+                        <circle cx="66" cy="30" r="3.5" />
+                        <circle cx="77" cy="27" r="3.5" />
+                        <circle cx="88" cy="30" r="3.5" />
+                      </svg>`
+            },
+            neogeo: {
+                id: 'neogeo', name: 'SNK Neo Geo', short: 'NEO', vendor: 'SNK',
+                color: '#E65100', core: 'fbneo', extensions: ['neo'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Neo-Geo' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="20" y="16" width="80" height="38" rx="4" />
+                        <circle cx="40" cy="35" r="7" />
+                        <circle cx="72" cy="28" r="3.5" />
+                        <circle cx="82" cy="28" r="3.5" />
+                        <circle cx="72" cy="40" r="3.5" />
+                        <circle cx="82" cy="40" r="3.5" />
+                      </svg>`
+            },
+            ngp: {
+                id: 'ngp', name: 'Neo Geo Pocket', short: 'NGP', vendor: 'SNK',
+                color: '#AD1457', core: 'ngp', extensions: ['ngp', 'ngc'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Neo Geo Pocket' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="34" y="6" width="52" height="58" rx="8" />
+                        <rect x="42" y="13" width="36" height="24" rx="2" />
+                        <circle cx="52" cy="48" r="5" />
+                        <circle cx="74" cy="46" r="2.5" />
+                        <circle cx="79" cy="51" r="2.5" />
+                      </svg>`
+            },
+            wonderswan: {
+                id: 'wonderswan', name: 'Bandai WonderSwan', short: 'WS', vendor: 'Bandai',
+                color: '#00695C', core: 'ws', extensions: ['ws', 'wsc'],
+                defaultCamera: { mode: 'fit', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: 'WonderSwan Screen' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="12" y="18" width="96" height="34" rx="6" />
+                        <rect x="38" y="22" width="44" height="26" rx="2" />
+                        <circle cx="24" cy="35" r="5" />
+                        <circle cx="94" cy="35" r="4" />
+                      </svg>`
+            },
+            '3do': {
+                id: '3do', name: 'Panasonic 3DO', short: '3DO', vendor: '3DO / Panasonic',
+                color: '#283593', core: 'opera', extensions: ['3do'],
+                defaultCamera: { mode: 'fit', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 3DO' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="14" y="18" width="92" height="34" rx="6" />
+                        <circle cx="34" cy="35" r="7" />
+                        <circle cx="86" cy="35" r="7" />
+                      </svg>`
+            },
+            coleco: {
+                id: 'coleco', name: 'ColecoVision', short: 'COLECO', vendor: 'Coleco',
+                color: '#6A1B9A', core: 'coleco', extensions: ['col'],
+                defaultCamera: { mode: 'classic43', dualMode: 'auto', swapScreens: false, scale: 1.0, aspectLabel: '4:3 Coleco' },
+                svg: `<svg viewBox="0 0 120 70" class="w-24 h-16 stroke-white fill-none" stroke-width="2.5">
+                        <rect x="20" y="14" width="80" height="42" rx="5" />
+                        <circle cx="40" cy="35" r="6" />
+                        <rect x="66" y="24" width="22" height="22" rx="2" />
+                      </svg>`
+            }
+        };
+
+        /**
+         * ============================================================================
+         * 2. SICHERE ID-ERZEUGUNG & INDEXEDDB (OHNE CHUNKS)
+         * ============================================================================
+         */
+        async function requestPersistentStorageSafely() {
+            try {
+                if (navigator.storage && typeof navigator.storage.persist === 'function') {
+                    const granted = await navigator.storage.persist();
+                    return !!granted;
+                }
+            } catch (_) {}
+            return false;
+        }
+
+        async function getBrowserStorageEstimate() {
+            try {
+                if (navigator.storage && typeof navigator.storage.estimate === 'function') {
+                    const est = await navigator.storage.estimate();
+                    const usageBytes = Number(est.usage || 0);
+                    const quotaBytes = Number(est.quota || 0);
+                    return {
+                        usageMB: (usageBytes / (1024 * 1024)).toFixed(1),
+                        quotaMB: (quotaBytes / (1024 * 1024)).toFixed(0),
+                        freeMB: Math.max(0, (quotaBytes - usageBytes) / (1024 * 1024)).toFixed(0)
+                    };
+                }
+            } catch (_) {}
+            return null;
+        }
+
+        const IGNORED_ARCHIVE_EXTS = new Set([
+            'txt', 'nfo', 'diz', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp',
+            'pdf', 'doc', 'docx', 'url', 'lnk', 'db', 'ini', 'cfg', 'log', 'md', 'srm', 'sav', 'state',
+            'html', 'htm'
+        ]);
+
+        const ROM_PRIORITY_EXTS = new Set([
+            'gba', 'gbc', 'gb', 'nes', 'unf', 'unif', 'sfc', 'smc',
+            'n64', 'z64', 'v64', 'md', 'gen', 'smd', 'iso', 'bin', 'chd', 'cso',
+            'pbp', 'nds', 'sms', 'gg', 'cdi', 'gdi', 'ccd', 'mds', '32x', '3do',
+            'col', 'vb', 'vboy', 'a26', 'a52', 'a78', 'j64', 'jag', 'lnx', 'neo',
+            'ngp', 'ngc', 'ws', 'wsc', 'pce', '7z'
+        ]);
+
+        function isIgnoredSidecarFile(name) {
+            const lower = String(name || '').toLowerCase();
+            if (!lower || lower.endsWith('/')) return true;
+            const base = lower.split('/').pop() || lower;
+            if (base.startsWith('.') || base === 'thumbs.db' || base === 'desktop.ini') return true;
+            const ext = base.includes('.') ? base.split('.').pop() : '';
+            return IGNORED_ARCHIVE_EXTS.has(ext);
+        }
+
+        function pickBestGameEntryFromZipEntries(entries) {
+            const candidates = entries.filter(e => !isIgnoredSidecarFile(e.name));
+            if (candidates.length === 0) return null;
+
+            const scored = candidates.map((entry, idx) => {
+                const lower = String(entry.name || '').toLowerCase();
+                const ext = lower.includes('.') ? lower.split('.').pop() : '';
+                let score = 0;
+                if (ROM_PRIORITY_EXTS.has(ext)) score += 100;
+                if (ext === 'iso' || ext === 'chd' || ext === 'cso' || ext === 'pbp' || ext === 'nds' || ext === 'gba' || ext === 'sfc' || ext === 'smc' || ext === 'nes' || ext === 'n64' || ext === 'z64') {
+                    score += 40;
+                } else if (ext === 'bin') {
+                    score += 25;
+                } else if (ext === 'cue') {
+                    score -= 30;
+                }
+                const estSize = Number(entry._data?.uncompressedSize || 0);
+                score += Math.min(50, Math.floor(estSize / (1024 * 1024)));
+                return { entry, idx, score, estSize };
+            });
+
+            scored.sort((a, b) => (b.score - a.score) || (b.estSize - a.estSize) || (a.idx - b.idx));
+            return scored[0].entry;
+        }
+
+        function generateSafeGameId(systemId) {
+            const rand = Math.random().toString(36).substring(2, 10);
+            return `rom_${systemId}_${Date.now()}_${rand}`;
+        }
+
+        const DB_NAME = 'OldGamesEmulatorDB_v2';
+        const DB_VERSION = 2;
+        let db = null;
+
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                try {
+                    if (!('indexedDB' in window) || !window.indexedDB) {
+                        reject(new Error('IndexedDB nicht verfügbar'));
+                        return;
+                    }
+                    const req = indexedDB.open(DB_NAME, DB_VERSION);
+                    req.onupgradeneeded = (e) => {
+                        const database = e.target.result;
+                        if (!database.objectStoreNames.contains('games')) database.createObjectStore('games', { keyPath: 'id' });
+                        if (!database.objectStoreNames.contains('profiles')) database.createObjectStore('profiles', { keyPath: 'id' });
+                        if (!database.objectStoreNames.contains('settings')) database.createObjectStore('settings', { keyPath: 'key' });
+                        if (!database.objectStoreNames.contains('saveStates')) database.createObjectStore('saveStates', { keyPath: 'id' });
+                        if (!database.objectStoreNames.contains('bios')) database.createObjectStore('bios', { keyPath: 'id' });
+                        if (!database.objectStoreNames.contains('cameraPrefs')) database.createObjectStore('cameraPrefs', { keyPath: 'key' });
+                    };
+                    req.onsuccess = (e) => { db = e.target.result; resolve(db); };
+                    req.onerror = (e) => reject(e.target?.error || e);
+                } catch (err) {
+                    reject(err);
+                }
+            });
+        }
+
+        function dbPut(storeName, data) {
+            return new Promise((resolve, reject) => {
+                if (!db) { resolve(null); return; }
+                try {
+                    const tx = db.transaction(storeName, 'readwrite');
+                    const req = tx.objectStore(storeName).put(data);
+                    tx.oncomplete = () => resolve(req.result);
+                    tx.onerror = () => reject(tx.error || req.error);
+                    req.onerror = () => reject(req.error);
+                } catch (err) {
+                    reject(err);
+                }
+            });
+        }
+
+        function dbGetAll(storeName) {
+            return new Promise((resolve) => {
+                if (!db) { resolve([]); return; }
+                try {
+                    const tx = db.transaction(storeName, 'readonly');
+                    const req = tx.objectStore(storeName).getAll();
+                    req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+                    req.onerror = () => resolve([]);
+                } catch (_) {
+                    resolve([]);
+                }
+            });
+        }
+
+        function dbGet(storeName, key) {
+            return new Promise((resolve) => {
+                if (!db) { resolve(undefined); return; }
+                try {
+                    const tx = db.transaction(storeName, 'readonly');
+                    const req = tx.objectStore(storeName).get(key);
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => resolve(undefined);
+                } catch (_) {
+                    resolve(undefined);
+                }
+            });
+        }
+
+        function dbDelete(storeName, key) {
+            return new Promise((resolve) => {
+                if (!db) { resolve(); return; }
+                try {
+                    const tx = db.transaction(storeName, 'readwrite');
+                    const req = tx.objectStore(storeName).delete(key);
+                    tx.oncomplete = () => resolve(req.result);
+                    tx.onerror = () => resolve();
+                    req.onerror = () => resolve();
+                } catch (_) {
+                    resolve();
+                }
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 3. APP-ZUSTAND & CLICK-SAFETY GUARD
+         * ============================================================================
+         */
+        const DEFAULT_SETTINGS = {
+            autoSave: true,
+            autoLoadSaveState: true,
+            immersive: false,
+            hdMode: false,
+            hdQuality: 2,
+            perfMode: true,
+            turboFocus: true,
+            displayFilter: 'Automatisch',
+            vibrate: true
+        };
+
+        let appState = {
+            currentTab: 'home',
+            selectedSystemFilter: null,
+            activeProfileId: 'profile_default',
+            profiles: [],
+            roms: [],
+            biosFiles: [],
+            cameraPrefs: {},
+            saveStatesMap: {},
+            activePlayingRomId: null,
+            gameplayPerfActive: false,
+            forceColdStartRomId: null,
+            romDirectoryName: '/Speicher/Emulated/0/ROMs',
+            stagedFiles: [],
+            stagedIndex: 0,
+            isImportingStaged: false
+        };
+
+        function enforceClickSafetyGuard() {
+            try {
+                document.body.style.pointerEvents = 'auto';
+                const modalBackdrop = document.getElementById('modal-backdrop');
+                if (modalBackdrop && !modalBackdrop.classList.contains('is-open')) {
+                    modalBackdrop.hidden = true;
+                    modalBackdrop.classList.add('hidden');
+                    modalBackdrop.classList.remove('flex');
+                    modalBackdrop.style.pointerEvents = 'none';
+                }
+
+                const emuOverlay = document.getElementById('emulator-overlay');
+                if (emuOverlay && !emuOverlay.classList.contains('active')) {
+                    emuOverlay.hidden = true;
+                    emuOverlay.classList.remove('active');
+                    emuOverlay.style.pointerEvents = 'none';
+                    document.body.classList.remove('gameplay-active');
+                }
+            } catch (_) {}
+        }
+
+        function getActiveProfile() {
+            return appState.profiles.find(p => p.id === appState.activeProfileId) || appState.profiles[0] || null;
+        }
+
+        function getSaveStateKey(profileId, romId) {
+            return `save_${profileId || 'profile_default'}_${romId}`;
+        }
+
+        function getSavedStateForRom(romId, profileId = null) {
+            const pid = profileId || getActiveProfile()?.id || appState.activeProfileId;
+            return appState.saveStatesMap[getSaveStateKey(pid, romId)] || null;
+        }
+
+        function getEffectiveCameraConfig(rom) {
+            const sys = SYSTEMS[rom?.systemId] || SYSTEMS.gba;
+            const sysCfg = appState.cameraPrefs[`sys_${sys.id}`] || {};
+            const gameCfg = rom ? (appState.cameraPrefs[`game_${rom.id}`] || {}) : {};
+            return {
+                ...sys.defaultCamera,
+                ...sysCfg,
+                ...gameCfg
+            };
+        }
+
+        async function loadInitialState() {
+            try {
+                await initDB();
+                await requestPersistentStorageSafely();
+
+                let profiles = await dbGetAll('profiles');
+                if (!profiles || profiles.length === 0) {
+                    const p1 = {
+                        id: 'profile_default',
+                        name: 'Spieler 1',
+                        color: '#B4C5FF',
+                        favorites: [],
+                        recent: [],
+                        settings: { ...DEFAULT_SETTINGS },
+                        createdAt: Date.now()
+                    };
+                    await dbPut('profiles', p1).catch(() => {});
+                    profiles = [p1];
+                }
+                appState.profiles = profiles;
+
+                const activeMeta = await dbGet('settings', 'activeProfileId');
+                if (activeMeta && appState.profiles.some(p => p.id === activeMeta.value)) {
+                    appState.activeProfileId = activeMeta.value;
+                } else {
+                    appState.activeProfileId = appState.profiles[0].id;
+                }
+
+                const dirMeta = await dbGet('settings', 'romDirectoryName');
+                if (dirMeta && dirMeta.value) appState.romDirectoryName = dirMeta.value;
+
+                const rawGames = await dbGetAll('games');
+                appState.roms = rawGames.filter(r => r && r.id && r.systemId !== 'html5');
+
+                appState.biosFiles = await dbGetAll('bios');
+
+                const prefsList = await dbGetAll('cameraPrefs');
+                appState.cameraPrefs = {};
+                for (const item of prefsList) {
+                    if (item && item.key) appState.cameraPrefs[item.key] = item.config || {};
+                }
+
+                const savesList = await dbGetAll('saveStates');
+                appState.saveStatesMap = {};
+                for (const sItem of savesList) {
+                    if (sItem && sItem.id) {
+                        appState.saveStatesMap[sItem.id] = sItem;
+                    } else if (sItem && sItem.profileId && sItem.romId) {
+                        const key = getSaveStateKey(sItem.profileId, sItem.romId);
+                        appState.saveStatesMap[key] = { ...sItem, id: key };
+                    }
+                }
+
+                updateProfileHeaderUI();
+                applyProfileSettingsToUI();
+                renderAllViews();
+            } catch (err) {
+                console.warn('Fehler beim Laden des Anfangszustands:', err);
+                if (appState.profiles.length === 0) {
+                    appState.profiles = [{
+                        id: 'profile_default',
+                        name: 'Spieler 1',
+                        color: '#B4C5FF',
+                        favorites: [],
+                        recent: [],
+                        settings: { ...DEFAULT_SETTINGS },
+                        createdAt: Date.now()
+                    }];
+                }
+                updateProfileHeaderUI();
+                applyProfileSettingsToUI();
+                renderAllViews();
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 4. COVER-GENERATOR & SYSTEM-ERKENNUNG (OHNE HTML5)
+         * ============================================================================
+         */
+        function generateRetroCoverDataUrl(title, systemId) {
+            const sys = SYSTEMS[systemId] || SYSTEMS.gba;
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = 300;
+                canvas.height = 300;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return 'https://placehold.co/300x300/1E2025/B4C5FF?text=' + encodeURIComponent(sys.short);
+
+                let hash = 0;
+                const safeTitle = String(title || 'ROM');
+                for (let i = 0; i < safeTitle.length; i++) {
+                    hash = safeTitle.charCodeAt(i) + ((hash << 5) - hash);
+                }
+                const hue1 = Math.abs(hash % 360);
+                const hue2 = (hue1 + 45) % 360;
+
+                const grad = ctx.createLinearGradient(0, 0, 300, 300);
+                grad.addColorStop(0, `hsl(${hue1}, 65%, 38%)`);
+                grad.addColorStop(1, `hsl(${hue2}, 70%, 18%)`);
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, 300, 300);
+
+                ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+                ctx.lineWidth = 2;
+                for (let x = 0; x < 300; x += 30) {
+                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 300); ctx.stroke();
+                }
+                for (let y = 0; y < 300; y += 30) {
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(300, y); ctx.stroke();
+                }
+
+                ctx.fillStyle = 'rgba(18, 19, 22, 0.88)';
+                ctx.fillRect(0, 0, 34, 300);
+                ctx.fillStyle = sys.color;
+                ctx.fillRect(34, 0, 4, 300);
+
+                ctx.save();
+                ctx.translate(22, 280);
+                ctx.rotate(-Math.PI / 2);
+                ctx.fillStyle = '#E3E2E6';
+                ctx.font = 'bold 14px Inter, sans-serif';
+                ctx.fillText(sys.name.toUpperCase(), 0, 0);
+                ctx.restore();
+
+                ctx.beginPath();
+                ctx.arc(170, 135, 78, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255,255,255,0.12)';
+                ctx.fill();
+
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = 'bold 24px Inter, sans-serif';
+                ctx.textAlign = 'center';
+
+                const words = safeTitle.replace(/\(.*?\)/g, '').trim().split(/\s+/);
+                let lines = [];
+                let currentLine = '';
+                words.forEach(word => {
+                    if (!word) return;
+                    if ((currentLine + ' ' + word).length > 14) {
+                        if (currentLine) lines.push(currentLine);
+                        currentLine = word;
+                    } else {
+                        currentLine = currentLine ? currentLine + ' ' + word : word;
+                    }
+                });
+                if (currentLine) lines.push(currentLine);
+                lines = lines.slice(0, 3);
+
+                const startY = 135 - ((lines.length - 1) * 15);
+                lines.forEach((line, idx) => {
+                    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+                    ctx.fillText(line, 172, startY + idx * 30 + 2);
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillText(line, 170, startY + idx * 30);
+                });
+
+                ctx.fillStyle = sys.color;
+                ctx.beginPath();
+                if (typeof ctx.roundRect === 'function') {
+                    ctx.roundRect(212, 256, 72, 28, 6);
+                } else {
+                    ctx.rect(212, 256, 72, 28);
+                }
+                ctx.fill();
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = 'bold 13px Inter, sans-serif';
+                ctx.fillText(sys.short, 248, 275);
+
+                return canvas.toDataURL('image/png');
+            } catch (_) {
+                return 'https://placehold.co/300x300/1E2025/B4C5FF?text=' + encodeURIComponent(sys.short);
+            }
+        }
+
+        function detectSystemByFilename(filename) {
+            const lower = String(filename || '').toLowerCase();
+            const ext = lower.includes('.') ? lower.split('.').pop() : '';
+
+            if (lower.includes('psp') || lower.includes('playstation portable')) return SYSTEMS.psp;
+            if (lower.includes('32x')) return SYSTEMS.sega32x;
+            if (lower.includes('saturn')) return SYSTEMS.saturn;
+            if (lower.includes('dreamcast')) return SYSTEMS.dreamcast;
+            if (lower.includes('sega cd') || lower.includes('segacd') || lower.includes('mega cd')) return SYSTEMS.segacd;
+            if (lower.includes('game gear') || lower.includes('gamegear')) return SYSTEMS.gg;
+            if (lower.includes('master system') || lower.includes('sms')) return SYSTEMS.sms;
+            if (lower.includes('wonderswan')) return SYSTEMS.wonderswan;
+            if (lower.includes('neo geo pocket') || lower.includes('ngp')) return SYSTEMS.ngp;
+            if (lower.includes('neogeo') || lower.includes('neo-geo')) return SYSTEMS.neogeo;
+            if (lower.includes('lynx')) return SYSTEMS.lynx;
+            if (lower.includes('2600')) return SYSTEMS.atari2600;
+            if (lower.includes('5200')) return SYSTEMS.atari5200;
+            if (lower.includes('7800')) return SYSTEMS.atari7800;
+            if (lower.includes('jaguar')) return SYSTEMS.jaguar;
+            if (lower.includes('3do')) return SYSTEMS['3do'];
+            if (lower.includes('coleco')) return SYSTEMS.coleco;
+            if (lower.includes('virtual boy') || lower.includes('virtualboy')) return SYSTEMS.virtualboy;
+            if (lower.includes('pc engine') || lower.includes('turbografx')) return SYSTEMS.pce;
+            if (lower.includes('arcade') || lower.includes('mame') || lower.includes('fbneo')) return SYSTEMS.arcade;
+
+            for (const sys of Object.values(SYSTEMS)) {
+                if (sys.extensions.includes(ext)) return sys;
+            }
+
+            if (lower.includes('gba') || lower.includes('advance')) return SYSTEMS.gba;
+            if (lower.includes('snes') || lower.includes('super nintendo')) return SYSTEMS.snes;
+            if (lower.includes('nes')) return SYSTEMS.nes;
+            if (lower.includes('gbc') || lower.includes('color')) return SYSTEMS.gbc;
+            if (lower.includes('gb')) return SYSTEMS.gb;
+            if (lower.includes('n64')) return SYSTEMS.n64;
+            if (lower.includes('nds')) return SYSTEMS.nds;
+            if (lower.includes('psx') || lower.includes('playstation')) return SYSTEMS.psx;
+            if (lower.includes('mega') || lower.includes('genesis') || lower.includes('sega')) return SYSTEMS.sega;
+            return SYSTEMS.gba;
+        }
+
+        function cleanGameTitle(filename) {
+            return String(filename || 'Unbekanntes Spiel')
+                .replace(/\.[^/.]+$/, '')
+                .replace(/_/g, ' ')
+                .trim() || 'Unbekanntes Spiel';
+        }
+
+        /**
+         * ============================================================================
+         * 5. SAMMEL-LEISTE & SPEICHERN ALS EINE DATEI (OHNE CHUNKS & OHNE HTML5)
+         * ============================================================================
+         */
+        function triggerRomPicker() {
+            try {
+                enforceClickSafetyGuard();
+                vibrateFeedback();
+                const input = document.getElementById('rom-file-input');
+                if (!input) return;
+                input.value = '';
+                input.click();
+            } catch (err) {
+                console.warn('Fehler beim Öffnen der Dateiauswahl:', err);
+            }
+        }
+
+        function triggerFolderPicker() {
+            try {
+                enforceClickSafetyGuard();
+                vibrateFeedback();
+                const input = document.getElementById('rom-folder-input');
+                if (!input) return;
+                input.value = '';
+                input.click();
+            } catch (err) {
+                console.warn('Fehler beim Öffnen der Ordnerauswahl:', err);
+            }
+        }
+
+        function handleFilesAddedToStaging(fileList) {
+            try {
+                if (!fileList || fileList.length === 0) return;
+
+                const firstRel = fileList[0].webkitRelativePath;
+                if (firstRel && firstRel.includes('/')) {
+                    const folderName = firstRel.split('/')[0];
+                    if (folderName) {
+                        appState.romDirectoryName = `/Speicher/Emulated/0/${folderName}`;
+                        dbPut('settings', { key: 'romDirectoryName', value: appState.romDirectoryName }).catch(() => {});
+                        const dirEl = document.getElementById('settings-rom-dir');
+                        if (dirEl) dirEl.textContent = appState.romDirectoryName;
+                    }
+                }
+
+                let addedCount = 0;
+                for (const file of Array.from(fileList)) {
+                    if (!file || file.size <= 0) continue;
+                    const lower = String(file.name || '').toLowerCase();
+                    if (lower.endsWith('.html') || lower.endsWith('.htm')) continue;
+
+                    const isZip = lower.endsWith('.zip') || String(file.type || '').includes('zip');
+                    const ext = lower.includes('.') ? lower.split('.').pop() : '';
+                    const isKnownRom = Object.values(SYSTEMS).some(s => s.extensions.includes(ext));
+
+                    if (isZip || isKnownRom || file.size > 0) {
+                        const alreadyInStage = appState.stagedFiles.some(
+                            item => item.file.name === file.name && item.file.size === file.size
+                        );
+                        if (!alreadyInStage) {
+                            appState.stagedFiles.push({
+                                uid: 'st_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                                file,
+                                name: file.name,
+                                checked: true
+                            });
+                            addedCount++;
+                        }
+                    }
+                }
+
+                if (addedCount > 0 && appState.stagedIndex >= appState.stagedFiles.length) {
+                    appState.stagedIndex = 0;
+                }
+                renderStagingBar();
+                if (addedCount > 0) {
+                    showToast(`${addedCount} Datei(en) oben gesammelt – tippe auf „Fertig“`);
+                }
+            } catch (err) {
+                console.warn('Fehler beim Sammeln der Dateien:', err);
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        function renderStagingBar() {
+            const bar = document.getElementById('staging-bar');
+            const chipsRow = document.getElementById('staging-chips-row');
+            const badge = document.getElementById('staging-count-badge');
+            const activeLabel = document.getElementById('staging-active-label');
+            if (!bar || !chipsRow || !badge || !activeLabel) return;
+
+            if (appState.stagedFiles.length === 0) {
+                bar.hidden = true;
+                bar.classList.add('hidden');
+                chipsRow.innerHTML = '';
+                return;
+            }
+
+            bar.hidden = false;
+            bar.classList.remove('hidden');
+            if (appState.stagedIndex < 0) appState.stagedIndex = 0;
+            if (appState.stagedIndex >= appState.stagedFiles.length) appState.stagedIndex = appState.stagedFiles.length - 1;
+
+            const checkedCount = appState.stagedFiles.filter(f => f.checked).length;
+            badge.textContent = `${checkedCount} von ${appState.stagedFiles.length} aktiv`;
+
+            const currentItem = appState.stagedFiles[appState.stagedIndex];
+            activeLabel.textContent = currentItem
+                ? `[${appState.stagedIndex + 1}/${appState.stagedFiles.length}] ${currentItem.name}`
+                : 'Dateien zum Hinzufügen';
+
+            chipsRow.innerHTML = '';
+            appState.stagedFiles.forEach((item, idx) => {
+                const isCurrent = idx === appState.stagedIndex;
+                const chip = document.createElement('div');
+                chip.className = `flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs shrink-0 transition cursor-pointer ${
+                    isCurrent
+                        ? 'bg-[#2B3042] border-lemu-accent text-white shadow'
+                        : 'bg-[#191A1F] border-lemu-border text-lemu-textMuted hover:bg-[#25272E]'
+                }`;
+
+                const circleBtn = document.createElement('button');
+                circleBtn.type = 'button';
+                circleBtn.title = item.checked ? 'Auswahl aufheben' : 'Datei markieren';
+                circleBtn.className = `w-4 h-4 rounded-full flex items-center justify-center border transition shrink-0 cursor-pointer ${
+                    item.checked
+                        ? 'bg-lemu-accent border-lemu-accent text-lemu-accentDark'
+                        : 'border-lemu-textMuted bg-transparent text-transparent'
+                }`;
+                circleBtn.innerHTML = `<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`;
+                circleBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (appState.isImportingStaged) return;
+                    item.checked = !item.checked;
+                    appState.stagedIndex = idx;
+                    renderStagingBar();
+                });
+
+                const labelSpan = document.createElement('span');
+                labelSpan.className = `max-w-[165px] truncate ${item.checked ? 'font-medium text-lemu-text' : 'line-through opacity-60'}`;
+                labelSpan.textContent = item.name;
+
+                chip.appendChild(circleBtn);
+                chip.appendChild(labelSpan);
+
+                chip.addEventListener('click', () => {
+                    if (appState.isImportingStaged) return;
+                    appState.stagedIndex = idx;
+                    renderStagingBar();
+                });
+
+                chipsRow.appendChild(chip);
+            });
+        }
+
+        function stepStaging(delta) {
+            if (appState.stagedFiles.length === 0 || appState.isImportingStaged) return;
+            const len = appState.stagedFiles.length;
+            appState.stagedIndex = (appState.stagedIndex + delta + len) % len;
+            renderStagingBar();
+        }
+
+        function clearStaging() {
+            appState.isImportingStaged = false;
+            appState.stagedFiles = [];
+            appState.stagedIndex = 0;
+            const progressWrap = document.getElementById('staging-progress-wrap');
+            if (progressWrap) {
+                progressWrap.hidden = true;
+                progressWrap.classList.add('hidden');
+            }
+            const doneBtn = document.getElementById('btn-staging-done');
+            if (doneBtn) {
+                doneBtn.disabled = false;
+                doneBtn.classList.remove('opacity-50');
+            }
+            renderStagingBar();
+            enforceClickSafetyGuard();
+        }
+
+        async function storeSingleGameFile(filename, singlePayload) {
+            if (!singlePayload) return null;
+            const sys = detectSystemByFilename(filename);
+            const title = cleanGameTitle(filename);
+            const byteLen = singlePayload instanceof Blob
+                ? singlePayload.size
+                : (singlePayload.byteLength || 0);
+            if (byteLen <= 0) return null;
+
+            const existingIdx = appState.roms.findIndex(r => r.filename === filename && r.size === byteLen);
+            const id = existingIdx !== -1 ? appState.roms[existingIdx].id : generateSafeGameId(sys.id);
+            const coverDataUrl = (existingIdx !== -1 && appState.roms[existingIdx].cover)
+                ? appState.roms[existingIdx].cover
+                : generateRetroCoverDataUrl(title, sys.id);
+
+            const romRecord = {
+                id,
+                title,
+                filename,
+                systemId: sys.id,
+                systemName: sys.name,
+                vendor: sys.vendor,
+                core: sys.core,
+                size: byteLen,
+                cover: coverDataUrl,
+                data: singlePayload,
+                addedAt: Date.now()
+            };
+
+            if (existingIdx !== -1) {
+                appState.roms[existingIdx] = romRecord;
+            } else {
+                appState.roms.unshift(romRecord);
+            }
+
+            try {
+                if (db) {
+                    await dbPut('games', romRecord);
+                }
+            } catch (err) {
+                console.warn('IndexedDB-Speicherung als eine Datei Hinweis (nutze Datei/Puffer im Speicher):', err);
+            }
+
+            return romRecord;
+        }
+
+        async function commitStagedFiles() {
+            if (appState.isImportingStaged) return;
+            const selectedItems = appState.stagedFiles.filter(f => f.checked);
+            if (selectedItems.length === 0) {
+                showToast('Keine markierten Dateien zum Hinzufügen');
+                return;
+            }
+
+            appState.isImportingStaged = true;
+            const progressWrap = document.getElementById('staging-progress-wrap');
+            const progressBar = document.getElementById('staging-progress-bar');
+            const progressText = document.getElementById('staging-progress-text');
+            const progressPct = document.getElementById('staging-progress-pct');
+            const doneBtn = document.getElementById('btn-staging-done');
+
+            if (progressWrap) {
+                progressWrap.hidden = false;
+                progressWrap.classList.remove('hidden');
+            }
+            if (doneBtn) {
+                doneBtn.disabled = true;
+                doneBtn.classList.add('opacity-50');
+            }
+
+            let importedCount = 0;
+
+            try {
+                if (!db) {
+                    await initDB().catch(() => {});
+                }
+
+                for (let i = 0; i < selectedItems.length; i++) {
+                    const entry = selectedItems[i];
+                    const file = entry.file;
+                    const pct = Math.round(((i + 0.5) / selectedItems.length) * 100);
+                    if (progressText) progressText.textContent = `Speichere (${i + 1}/${selectedItems.length}): ${file.name}`;
+                    if (progressPct) progressPct.textContent = `${pct}%`;
+                    if (progressBar) progressBar.style.width = `${pct}%`;
+
+                    const lower = String(file.name || '').toLowerCase();
+                    await new Promise(resolve => setTimeout(resolve, 20));
+
+                    if (lower.endsWith('.zip') && typeof JSZip !== 'undefined') {
+                        let handledZip = false;
+                        try {
+                            const zip = await JSZip.loadAsync(file);
+                            const entries = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
+                            const bestEntry = pickBestGameEntryFromZipEntries(entries);
+                            if (bestEntry) {
+                                const innerName = bestEntry.name.split('/').pop() || bestEntry.name;
+                                const singleBlob = await bestEntry.async('blob');
+                                const saved = await storeSingleGameFile(innerName, singleBlob);
+                                if (saved) {
+                                    importedCount++;
+                                    handledZip = true;
+                                }
+                            }
+                        } catch (zipErr) {
+                            console.warn('ZIP-Entpacken fehlgeschlagen, speichere ZIP als eine Datei:', zipErr);
+                        }
+                        if (!handledZip) {
+                            const savedZip = await storeSingleGameFile(file.name, file);
+                            if (savedZip) importedCount++;
+                        }
+                    } else {
+                        // Immer als eine einzige Datei (File-Objekt) übernehmen und speichern
+                        const saved = await storeSingleGameFile(file.name, file);
+                        if (saved) importedCount++;
+                    }
+                }
+
+                if (progressBar) progressBar.style.width = '100%';
+                if (progressPct) progressPct.textContent = '100%';
+                if (progressText) progressText.textContent = `Fertig! ${importedCount} Spiel(e) gespeichert.`;
+
+                if (importedCount > 0 && appState.currentTab !== 'home' && appState.currentTab !== 'systems') {
+                    navigateTo('home');
+                } else {
+                    renderAllViews();
+                }
+
+                if (importedCount > 0) {
+                    showToast(`${importedCount} Spiel(e) als eine Datei hinzugefügt`);
+                } else {
+                    showToast('0 Spiele hinzugefügt');
+                }
+
+                await new Promise(resolve => setTimeout(resolve, 350));
+                clearStaging();
+            } catch (err) {
+                console.error('Import-Fehler:', err);
+                showToast('Fehler beim Speichern der Datei');
+            } finally {
+                appState.isImportingStaged = false;
+                if (doneBtn) {
+                    doneBtn.disabled = false;
+                    doneBtn.classList.remove('opacity-50');
+                }
+                enforceClickSafetyGuard();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 6. SPIELKARTEN
+         * ============================================================================
+         */
+        function createGameCardElement(rom) {
+            const profile = getActiveProfile();
+            const isFav = Array.isArray(profile?.favorites) ? profile.favorites.includes(rom.id) : false;
+            const sys = SYSTEMS[rom.systemId] || SYSTEMS.gba;
+
+            const card = document.createElement('div');
+            card.className = 'game-card bg-lemu-card hover:bg-lemu-cardHover rounded-2xl overflow-hidden border border-lemu-border/60 flex flex-col transition cursor-pointer group shadow-sm';
+            card.dataset.romId = rom.id;
+
+            const coverWrap = document.createElement('div');
+            coverWrap.className = 'relative aspect-square w-full bg-[#16171B] overflow-hidden';
+
+            const img = document.createElement('img');
+            img.src = rom.cover || generateRetroCoverDataUrl(rom.title, rom.systemId);
+            img.alt = rom.title;
+            img.className = 'w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200';
+            img.onerror = function () {
+                this.onerror = null;
+                this.src = generateRetroCoverDataUrl(rom.title, rom.systemId);
+            };
+
+            const favBtn = document.createElement('button');
+            favBtn.type = 'button';
+            favBtn.title = isFav ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen';
+            favBtn.className = `fav-btn absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center backdrop-blur-md transition cursor-pointer ${
+                isFav ? 'bg-rose-500/90 text-white' : 'bg-black/55 text-white/80 hover:text-white'
+            }`;
+            favBtn.innerHTML = `<svg class="w-4 h-4" fill="${isFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"/>
+            </svg>`;
+            favBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                toggleFavorite(rom.id);
+            });
+
+            coverWrap.appendChild(img);
+            coverWrap.appendChild(favBtn);
+
+            const body = document.createElement('div');
+            body.className = 'p-3 flex flex-col justify-between flex-1 gap-2';
+
+            const titleEl = document.createElement('div');
+            titleEl.className = 'text-[13px] font-medium text-lemu-text leading-snug line-clamp-2';
+            titleEl.textContent = rom.title;
+
+            const footerRow = document.createElement('div');
+            footerRow.className = 'flex items-center justify-between gap-1 pt-0.5';
+
+            const subEl = document.createElement('div');
+            subEl.className = 'text-[11px] text-lemu-textMuted truncate';
+            const savedState = getSavedStateForRom(rom.id);
+            subEl.textContent = savedState
+                ? `${sys.short} • Spielstand gespeichert`
+                : `${sys.short} - ${rom.vendor || sys.vendor}`;
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.title = 'Spiel entfernen';
+            delBtn.className = 'del-btn p-1.5 -mr-1 rounded-full text-lemu-textMuted hover:text-rose-400 hover:bg-white/5 transition shrink-0 cursor-pointer';
+            delBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+            </svg>`;
+            delBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                confirmDeleteGame(rom.id);
+            });
+
+            footerRow.appendChild(subEl);
+            footerRow.appendChild(delBtn);
+
+            body.appendChild(titleEl);
+            body.appendChild(footerRow);
+
+            card.appendChild(coverWrap);
+            card.appendChild(body);
+
+            card.addEventListener('click', () => {
+                launchGame(rom.id);
+            });
+
+            return card;
+        }
+
+        async function toggleFavorite(romId) {
+            try {
+                vibrateFeedback();
+                const profile = getActiveProfile();
+                if (!profile) return;
+                profile.favorites = Array.isArray(profile.favorites) ? profile.favorites : [];
+                const idx = profile.favorites.indexOf(romId);
+                if (idx === -1) {
+                    profile.favorites.unshift(romId);
+                    showToast('Zu Favoriten hinzugefügt');
+                } else {
+                    profile.favorites.splice(idx, 1);
+                    showToast('Aus Favoriten entfernt');
+                }
+                await dbPut('profiles', profile).catch(() => {});
+                renderAllViews();
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        function confirmDeleteGame(romId) {
+            vibrateFeedback();
+            const rom = appState.roms.find(r => r.id === romId);
+            if (!rom) return;
+
+            openModal(
+                'Spiel entfernen',
+                `Möchtest du <strong class="text-lemu-text">${escapeHtml(rom.title)}</strong> (${escapeHtml(rom.filename)}) dauerhaft aus deiner Bibliothek entfernen?`,
+                [
+                    {
+                        label: 'Abbrechen',
+                        className: 'px-4 py-2 rounded-full text-xs font-medium bg-[#2A2D35] hover:bg-[#343842] text-lemu-text cursor-pointer',
+                        onClick: closeAllModals
+                    },
+                    {
+                        label: 'Entfernen',
+                        className: 'px-4 py-2 rounded-full text-xs font-semibold bg-rose-500 hover:bg-rose-600 text-white cursor-pointer',
+                        onClick: () => executeDeleteGame(romId)
+                    }
+                ]
+            );
+        }
+
+        async function executeDeleteGame(romId) {
+            try {
+                await dbDelete('games', romId);
+                appState.roms = appState.roms.filter(r => r.id !== romId);
+                for (const p of appState.profiles) {
+                    p.favorites = (p.favorites || []).filter(id => id !== romId);
+                    p.recent = (p.recent || []).filter(id => id !== romId);
+                    await dbPut('profiles', p).catch(() => {});
+                }
+                renderAllViews();
+                const searchInput = document.getElementById('search-input');
+                if (searchInput && searchInput.value.trim().length > 0) {
+                    handleSearch(searchInput.value);
+                }
+                showToast('Spiel erfolgreich entfernt');
+            } catch (err) {
+                console.error('Löschfehler:', err);
+                showToast('Fehler beim Entfernen');
+            } finally {
+                closeAllModals();
+                enforceClickSafetyGuard();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 7. NAVIGATION & ANSICHTEN RENDERN
+         * ============================================================================
+         */
+        function navigateTo(tabName) {
+            try {
+                enforceClickSafetyGuard();
+                vibrateFeedback();
+                appState.currentTab = tabName;
+
+                document.querySelectorAll('.nav-item').forEach(el => {
+                    el.classList.toggle('active', el.dataset.nav === tabName);
+                });
+
+                const views = ['home', 'favorites', 'systems', 'search', 'settings'];
+                views.forEach(v => {
+                    const sec = document.getElementById(`view-${v}`);
+                    if (sec) {
+                        const isMatch = v === tabName;
+                        sec.hidden = !isMatch;
+                        sec.classList.toggle('hidden', !isMatch);
+                    }
+                });
+
+                const titleContainer = document.getElementById('header-title-container');
+                const searchContainer = document.getElementById('header-search-container');
+                const pageTitle = document.getElementById('page-title');
+
+                if (tabName === 'search') {
+                    if (titleContainer) titleContainer.classList.add('hidden');
+                    if (searchContainer) {
+                        searchContainer.hidden = false;
+                        searchContainer.classList.remove('hidden');
+                    }
+                    setTimeout(() => {
+                        const inp = document.getElementById('search-input');
+                        if (inp) inp.focus();
+                    }, 50);
+                } else {
+                    if (titleContainer) titleContainer.classList.remove('hidden');
+                    if (searchContainer) {
+                        searchContainer.hidden = true;
+                        searchContainer.classList.add('hidden');
+                    }
+                    const titles = {
+                        home: 'Old Games Emulator',
+                        favorites: 'Favoriten',
+                        systems: 'Systeme',
+                        settings: 'Einstellungen'
+                    };
+                    if (pageTitle) pageTitle.textContent = titles[tabName] || 'Old Games Emulator';
+                }
+
+                if (tabName === 'settings') {
+                    renderProfilesList();
+                    applyProfileSettingsToUI();
+                }
+
+                renderAllViews();
+                try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); }
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        function renderAllViews() {
+            const profile = getActiveProfile();
+            const favIds = Array.isArray(profile?.favorites) ? profile.favorites : [];
+            const recentIds = Array.isArray(profile?.recent) ? profile.recent : [];
+
+            const banner = document.getElementById('empty-library-banner');
+            if (banner) {
+                banner.classList.toggle('hidden', appState.roms.length > 0);
+            }
+
+            const recentGrid = document.getElementById('home-recent-grid');
+            const recentEmpty = document.getElementById('home-recent-empty');
+            if (recentGrid && recentEmpty) {
+                recentGrid.innerHTML = '';
+                const recentRoms = recentIds.map(id => appState.roms.find(r => r.id === id)).filter(Boolean);
+                if (recentRoms.length === 0) {
+                    recentEmpty.hidden = false;
+                    recentEmpty.classList.remove('hidden');
+                } else {
+                    recentEmpty.hidden = true;
+                    recentEmpty.classList.add('hidden');
+                    recentRoms.slice(0, 8).forEach(rom => recentGrid.appendChild(createGameCardElement(rom)));
+                }
+            }
+
+            const homeFavGrid = document.getElementById('home-favorites-grid');
+            const homeFavEmpty = document.getElementById('home-favorites-empty');
+            if (homeFavGrid && homeFavEmpty) {
+                homeFavGrid.innerHTML = '';
+                const favRoms = favIds.map(id => appState.roms.find(r => r.id === id)).filter(Boolean);
+                if (favRoms.length === 0) {
+                    homeFavEmpty.hidden = false;
+                    homeFavEmpty.classList.remove('hidden');
+                } else {
+                    homeFavEmpty.hidden = true;
+                    homeFavEmpty.classList.add('hidden');
+                    favRoms.slice(0, 8).forEach(rom => homeFavGrid.appendChild(createGameCardElement(rom)));
+                }
+            }
+
+            const allGrid = document.getElementById('home-all-grid');
+            const totalCountEl = document.getElementById('total-games-count');
+            if (totalCountEl) totalCountEl.textContent = String(appState.roms.length);
+            if (allGrid) {
+                allGrid.innerHTML = '';
+                appState.roms.forEach(rom => allGrid.appendChild(createGameCardElement(rom)));
+            }
+
+            const favTabGrid = document.getElementById('favorites-grid');
+            const favTabEmpty = document.getElementById('favorites-empty');
+            if (favTabGrid && favTabEmpty) {
+                favTabGrid.innerHTML = '';
+                const favRoms = favIds.map(id => appState.roms.find(r => r.id === id)).filter(Boolean);
+                if (favRoms.length === 0) {
+                    favTabEmpty.hidden = false;
+                    favTabEmpty.classList.remove('hidden');
+                } else {
+                    favTabEmpty.hidden = true;
+                    favTabEmpty.classList.add('hidden');
+                    favRoms.forEach(rom => favTabGrid.appendChild(createGameCardElement(rom)));
+                }
+            }
+
+            renderSystemsTab();
+
+            const searchInput = document.getElementById('search-input');
+            if (searchInput && searchInput.value.trim().length > 0) {
+                handleSearch(searchInput.value);
+            }
+        }
+
+        function renderSystemsTab() {
+            const systemsGrid = document.getElementById('systems-grid');
+            const detailHeader = document.getElementById('system-detail-header');
+            const systemGamesGrid = document.getElementById('system-games-grid');
+            if (!systemsGrid || !detailHeader || !systemGamesGrid) return;
+
+            if (appState.selectedSystemFilter) {
+                const sys = SYSTEMS[appState.selectedSystemFilter];
+                systemsGrid.hidden = true;
+                systemsGrid.classList.add('hidden');
+                detailHeader.hidden = false;
+                detailHeader.classList.remove('hidden');
+                systemGamesGrid.hidden = false;
+                systemGamesGrid.classList.remove('hidden');
+
+                const matching = appState.roms.filter(r => r.systemId === appState.selectedSystemFilter);
+                const detTitle = document.getElementById('system-detail-title');
+                const detSub = document.getElementById('system-detail-subtitle');
+                if (detTitle) detTitle.textContent = sys ? sys.name : 'System';
+                if (detSub) detSub.textContent = `${matching.length} Spiele`;
+
+                systemGamesGrid.innerHTML = '';
+                if (matching.length === 0) {
+                    systemGamesGrid.innerHTML = `<p class="col-span-full text-xs text-lemu-textMuted py-8 text-center">Noch keine Spiele für ${escapeHtml(sys?.name || 'dieses System')} vorhanden.</p>`;
+                } else {
+                    matching.forEach(rom => systemGamesGrid.appendChild(createGameCardElement(rom)));
+                }
+                return;
+            }
+
+            detailHeader.hidden = true;
+            detailHeader.classList.add('hidden');
+            systemGamesGrid.hidden = true;
+            systemGamesGrid.classList.add('hidden');
+            systemsGrid.hidden = false;
+            systemsGrid.classList.remove('hidden');
+            systemsGrid.innerHTML = '';
+
+            const systemsWithGames = Object.values(SYSTEMS).filter(sys =>
+                appState.roms.some(r => r.systemId === sys.id)
+            );
+            const listToShow = systemsWithGames.length > 0
+                ? systemsWithGames
+                : [SYSTEMS.gba, SYSTEMS.snes, SYSTEMS.nes, SYSTEMS.nds, SYSTEMS.n64, SYSTEMS.psx, SYSTEMS.psp, SYSTEMS.sega];
+
+            listToShow.forEach(sys => {
+                const count = appState.roms.filter(r => r.systemId === sys.id).length;
+                const tile = document.createElement('div');
+                tile.className = 'bg-lemu-card hover:bg-lemu-cardHover rounded-2xl overflow-hidden border border-lemu-border/60 flex flex-col transition cursor-pointer shadow-sm';
+                tile.innerHTML = `
+                    <div class="aspect-square w-full flex items-center justify-center p-4" style="background-color: ${sys.color}">
+                        ${sys.svg}
+                    </div>
+                    <div class="p-3">
+                        <div class="text-[14px] font-medium text-lemu-text truncate">${escapeHtml(sys.name)}</div>
+                        <div class="text-xs text-lemu-textMuted mt-0.5">${count} Spiele</div>
+                    </div>
+                `;
+                tile.addEventListener('click', () => {
+                    vibrateFeedback();
+                    appState.selectedSystemFilter = sys.id;
+                    renderSystemsTab();
+                });
+                systemsGrid.appendChild(tile);
+            });
+        }
+
+        function closeSystemFilter() {
+            vibrateFeedback();
+            appState.selectedSystemFilter = null;
+            renderSystemsTab();
+        }
+
+        function handleSearch(query) {
+            const q = String(query || '').trim().toLowerCase();
+            const clearBtn = document.getElementById('search-clear-btn');
+            const placeholder = document.getElementById('search-placeholder');
+            const resultsGrid = document.getElementById('search-results-grid');
+            if (!clearBtn || !placeholder || !resultsGrid) return;
+
+            const hasQuery = q.length > 0;
+            clearBtn.hidden = !hasQuery;
+            clearBtn.classList.toggle('hidden', !hasQuery);
+
+            if (!hasQuery) {
+                placeholder.hidden = false;
+                placeholder.classList.remove('hidden');
+                resultsGrid.hidden = true;
+                resultsGrid.classList.add('hidden');
+                resultsGrid.innerHTML = '';
+                return;
+            }
+
+            placeholder.hidden = true;
+            placeholder.classList.add('hidden');
+            resultsGrid.hidden = false;
+            resultsGrid.classList.remove('hidden');
+            resultsGrid.innerHTML = '';
+
+            const matches = appState.roms.filter(r =>
+                String(r.title || '').toLowerCase().includes(q) ||
+                String(r.filename || '').toLowerCase().includes(q) ||
+                String(r.systemName || '').toLowerCase().includes(q) ||
+                String(r.systemId || '').toLowerCase().includes(q)
+            );
+
+            if (matches.length === 0) {
+                resultsGrid.innerHTML = `<p class="col-span-full text-center text-sm text-lemu-textMuted py-16">Keine Spiele gefunden für „${escapeHtml(query)}“</p>`;
+            } else {
+                matches.forEach(rom => resultsGrid.appendChild(createGameCardElement(rom)));
+            }
+        }
+
+        function clearSearch() {
+            const input = document.getElementById('search-input');
+            if (!input) return;
+            input.value = '';
+            handleSearch('');
+            input.focus();
+        }
+
+        /**
+         * ============================================================================
+         * 8. MULTI-PROFIL-VERWALTUNG & EINSTELLUNGEN
+         * ============================================================================
+         */
+        function updateProfileHeaderUI() {
+            const profile = getActiveProfile();
+            if (!profile) return;
+            const initials = String(profile.name || 'P1').trim().slice(0, 2).toUpperCase() || 'P1';
+            const avatarEl = document.getElementById('header-profile-avatar');
+            const nameEl = document.getElementById('header-profile-name');
+            if (avatarEl) avatarEl.textContent = initials;
+            if (nameEl) nameEl.textContent = profile.name;
+        }
+
+        function renderProfilesList() {
+            const container = document.getElementById('profiles-list');
+            if (!container) return;
+            container.innerHTML = '';
+
+            appState.profiles.forEach(prof => {
+                const isActive = prof.id === appState.activeProfileId;
+                const row = document.createElement('div');
+                row.className = `flex items-center justify-between gap-3 p-3 rounded-xl border transition ${
+                    isActive ? 'bg-[#252936] border-lemu-accent' : 'bg-lemu-card border-lemu-border'
+                }`;
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-3 min-w-0 flex-1 cursor-pointer';
+                left.innerHTML = `
+                    <div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0" style="background:${escapeHtml(prof.color || '#B4C5FF')}; color:#1A2B56">
+                        ${escapeHtml(String(prof.name || 'P1').trim().slice(0, 2).toUpperCase())}
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-sm font-medium text-lemu-text truncate flex items-center gap-2">
+                            <span>${escapeHtml(prof.name)}</span>
+                            ${isActive ? '<span class="text-[10px] bg-lemu-accent text-lemu-accentDark font-bold px-2 py-0.5 rounded-full">AKTIV</span>' : ''}
+                        </div>
+                        <div class="text-[11px] text-lemu-textMuted">
+                            ${(prof.favorites || []).length} Favoriten • ${(prof.recent || []).length} gespielt
+                        </div>
+                    </div>
+                `;
+                left.addEventListener('click', () => switchProfile(prof.id));
+
+                const actions = document.createElement('div');
+                actions.className = 'flex items-center gap-1.5 shrink-0';
+
+                if (!isActive) {
+                    const switchBtn = document.createElement('button');
+                    switchBtn.type = 'button';
+                    switchBtn.textContent = 'Wechseln';
+                    switchBtn.className = 'text-xs bg-[#2E323D] hover:bg-[#3A3F4D] text-lemu-text px-2.5 py-1.5 rounded-lg cursor-pointer';
+                    switchBtn.addEventListener('click', () => switchProfile(prof.id));
+                    actions.appendChild(switchBtn);
+                }
+
+                if (appState.profiles.length > 1) {
+                    const delProfBtn = document.createElement('button');
+                    delProfBtn.type = 'button';
+                    delProfBtn.title = 'Profil löschen';
+                    delProfBtn.className = 'p-1.5 rounded-lg text-lemu-textMuted hover:text-rose-400 hover:bg-white/5 cursor-pointer';
+                    delProfBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>`;
+                    delProfBtn.addEventListener('click', () => deleteProfile(prof.id));
+                    actions.appendChild(delProfBtn);
+                }
+
+                row.appendChild(left);
+                row.appendChild(actions);
+                container.appendChild(row);
+            });
+        }
+
+        function openCreateProfileModal() {
+            vibrateFeedback();
+            const colors = ['#B4C5FF', '#A8E6CF', '#FFD3B6', '#FFAAA5', '#D5AAFF'];
+            const nextColor = colors[appState.profiles.length % colors.length];
+
+            openModal(
+                'Neues Profil anlegen',
+                `
+                <div class="space-y-2">
+                    <label class="block text-xs text-lemu-textMuted">Profilname (z. B. Spieler 2, Kind, Gast)</label>
+                    <input id="new-profile-name-input" type="text" maxlength="24" placeholder="Spieler 2" class="w-full bg-lemu-card border border-lemu-border rounded-xl px-3.5 py-2.5 text-sm text-lemu-text outline-none focus:border-lemu-accent">
+                </div>
+                `,
+                [
+                    {
+                        label: 'Abbrechen',
+                        className: 'px-4 py-2 rounded-full text-xs font-medium bg-[#2A2D35] text-lemu-text cursor-pointer',
+                        onClick: closeAllModals
+                    },
+                    {
+                        label: 'Erstellen',
+                        className: 'px-4 py-2 rounded-full text-xs font-semibold bg-lemu-accent text-lemu-accentDark cursor-pointer',
+                        onClick: async () => {
+                            try {
+                                const inp = document.getElementById('new-profile-name-input');
+                                const name = (inp?.value || '').trim() || `Spieler ${appState.profiles.length + 1}`;
+                                const newProf = {
+                                    id: 'profile_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                                    name,
+                                    color: nextColor,
+                                    favorites: [],
+                                    recent: [],
+                                    settings: { ...DEFAULT_SETTINGS },
+                                    createdAt: Date.now()
+                                };
+                                await dbPut('profiles', newProf).catch(() => {});
+                                appState.profiles.push(newProf);
+                                appState.activeProfileId = newProf.id;
+                                await dbPut('settings', { key: 'activeProfileId', value: newProf.id }).catch(() => {});
+                                updateProfileHeaderUI();
+                                applyProfileSettingsToUI();
+                                renderProfilesList();
+                                renderAllViews();
+                                showToast(`Profil „${name}“ erstellt & aktiviert`);
+                            } finally {
+                                closeAllModals();
+                            }
+                        }
+                    }
+                ]
+            );
+            setTimeout(() => document.getElementById('new-profile-name-input')?.focus(), 50);
+        }
+
+        async function switchProfile(profileId) {
+            try {
+                vibrateFeedback();
+                if (!appState.profiles.some(p => p.id === profileId)) return;
+                appState.activeProfileId = profileId;
+                await dbPut('settings', { key: 'activeProfileId', value: profileId }).catch(() => {});
+                updateProfileHeaderUI();
+                applyProfileSettingsToUI();
+                renderProfilesList();
+                renderAllViews();
+                const prof = getActiveProfile();
+                if (prof) showToast(`Profil gewechselt zu: ${prof.name}`);
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        async function deleteProfile(profileId) {
+            try {
+                vibrateFeedback();
+                if (appState.profiles.length <= 1) {
+                    showToast('Mindestens ein Profil muss erhalten bleiben');
+                    return;
+                }
+                await dbDelete('profiles', profileId);
+                appState.profiles = appState.profiles.filter(p => p.id !== profileId);
+                if (appState.activeProfileId === profileId) {
+                    appState.activeProfileId = appState.profiles[0].id;
+                    await dbPut('settings', { key: 'activeProfileId', value: appState.activeProfileId }).catch(() => {});
+                }
+                updateProfileHeaderUI();
+                applyProfileSettingsToUI();
+                renderProfilesList();
+                renderAllViews();
+                showToast('Profil gelöscht');
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        function applyProfileSettingsToUI() {
+            const profile = getActiveProfile();
+            const s = { ...DEFAULT_SETTINGS, ...(profile?.settings || {}) };
+
+            const autoSaveEl = document.getElementById('opt-autosave');
+            const autoLoadEl = document.getElementById('opt-autoload-state');
+            const immersiveEl = document.getElementById('opt-immersive');
+            const hdModeEl = document.getElementById('opt-hdmode');
+            const hdQualEl = document.getElementById('opt-hdquality');
+            const hdQualValEl = document.getElementById('hd-quality-val');
+            const perfModeEl = document.getElementById('opt-perfmode');
+            const turboEl = document.getElementById('opt-turbofocus');
+            const filterValEl = document.getElementById('settings-filter-val');
+            const vibrateEl = document.getElementById('opt-vibrate');
+            const dirEl = document.getElementById('settings-rom-dir');
+
+            if (autoSaveEl) autoSaveEl.checked = !!s.autoSave;
+            if (autoLoadEl) autoLoadEl.checked = s.autoLoadSaveState !== false;
+            if (immersiveEl) immersiveEl.checked = !!s.immersive;
+            if (hdModeEl) hdModeEl.checked = !!s.hdMode;
+            if (hdQualEl) hdQualEl.value = s.hdQuality || 2;
+            if (hdQualValEl) hdQualValEl.textContent = `${s.hdQuality || 2}x`;
+            if (perfModeEl) perfModeEl.checked = s.perfMode !== false;
+            if (turboEl) turboEl.checked = s.turboFocus !== false;
+            if (filterValEl) filterValEl.textContent = s.displayFilter || 'Automatisch';
+            if (vibrateEl) vibrateEl.checked = !!s.vibrate;
+            if (dirEl) dirEl.textContent = appState.romDirectoryName;
+
+            const hdContainer = document.getElementById('hd-quality-container');
+            if (hdContainer && hdQualEl) {
+                if (s.hdMode) {
+                    hdContainer.classList.remove('opacity-50');
+                    hdQualEl.disabled = false;
+                } else {
+                    hdContainer.classList.add('opacity-50');
+                    hdQualEl.disabled = true;
+                }
+            }
+
+            const biosStatus = document.getElementById('settings-bios-status');
+            if (biosStatus) {
+                if (appState.biosFiles.length > 0) {
+                    biosStatus.textContent = `${appState.biosFiles.length} BIOS-Datei(en) erkannt (Tippen zum Hinzufügen)`;
+                } else {
+                    biosStatus.textContent = 'Zeige erkannte und unterstützte BIOS-Dateien (Tippen zum Laden)';
+                }
+            }
+        }
+
+        async function saveSetting(key, value) {
+            try {
+                vibrateFeedback();
+                const profile = getActiveProfile();
+                if (!profile) return;
+                profile.settings = { ...DEFAULT_SETTINGS, ...(profile.settings || {}), [key]: value };
+                await dbPut('profiles', profile).catch(() => {});
+                await dbPut('settings', { key: `${profile.id}_${key}`, value }).catch(() => {});
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        function toggleHdQuality(enabled) {
+            saveSetting('hdMode', enabled);
+            const hdContainer = document.getElementById('hd-quality-container');
+            const hdSlider = document.getElementById('opt-hdquality');
+            if (hdContainer) hdContainer.classList.toggle('opacity-50', !enabled);
+            if (hdSlider) hdSlider.disabled = !enabled;
+        }
+
+        function updateHdQualityLabel(val) {
+            const label = document.getElementById('hd-quality-val');
+            if (label) label.textContent = `${val}x`;
+            saveSetting('hdQuality', Number(val));
+        }
+
+        function cycleDisplayFilter() {
+            vibrateFeedback();
+            const filters = ['Automatisch', 'CRT Scanlines', 'LCD Raster', 'Scharf (Nearest)'];
+            const profile = getActiveProfile();
+            const current = profile?.settings?.displayFilter || 'Automatisch';
+            const next = filters[(filters.indexOf(current) + 1) % filters.length];
+            const valEl = document.getElementById('settings-filter-val');
+            if (valEl) valEl.textContent = next;
+            saveSetting('displayFilter', next);
+            showToast(`Anzeigefilter: ${next}`);
+        }
+
+        function rescanLibrary() {
+            vibrateFeedback();
+            const icon = document.getElementById('rescan-icon');
+            const status = document.getElementById('settings-scan-status');
+            if (icon) icon.classList.add('animate-spin');
+            if (status) status.textContent = 'Scanne gespeicherte ROMs & Cover...';
+
+            setTimeout(async () => {
+                try {
+                    for (const rom of appState.roms) {
+                        if (!rom.cover) {
+                            rom.cover = generateRetroCoverDataUrl(rom.title, rom.systemId);
+                            await dbPut('games', rom).catch(() => {});
+                        }
+                    }
+                    renderAllViews();
+                    if (status) status.textContent = `Scan abgeschlossen (${appState.roms.length} Spiele bereit)`;
+                    showToast('Bibliothek neu gescannt');
+                } finally {
+                    if (icon) icon.classList.remove('animate-spin');
+                    enforceClickSafetyGuard();
+                }
+            }, 350);
+        }
+
+        function triggerBiosPicker() {
+            vibrateFeedback();
+            const input = document.getElementById('bios-file-input');
+            if (!input) return;
+            input.value = '';
+            input.click();
+        }
+
+        async function handleBiosSelected(fileList) {
+            try {
+                if (!fileList || fileList.length === 0) return;
+                for (const file of Array.from(fileList)) {
+                    const buf = await file.arrayBuffer();
+                    const biosObj = {
+                        id: 'bios_' + file.name,
+                        name: file.name,
+                        size: buf.byteLength,
+                        data: buf
+                    };
+                    await dbPut('bios', biosObj).catch(() => {});
+                    const idx = appState.biosFiles.findIndex(b => b.id === biosObj.id);
+                    if (idx >= 0) appState.biosFiles[idx] = biosObj;
+                    else appState.biosFiles.push(biosObj);
+                }
+                applyProfileSettingsToUI();
+                showToast(`${fileList.length} BIOS-Datei(en) gespeichert`);
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 9. EMULATOR-ENGINE & SAVE STATES (DIREKT ALS EINE DATEI)
+         * ============================================================================
+         */
+        let activeRomBlobUrl = null;
+        let isEmulatorInitializedForSession = false;
+        let originalDevicePixelRatio = window.devicePixelRatio || 1;
+
+        function findEmulatorJsInstance() {
+            if (window.EJS_emulator) return window.EJS_emulator;
+            if (window.EJS && window.EJS.emulator) return window.EJS.emulator;
+            return null;
+        }
+
+        function captureCanvasSnapshotDataUrl() {
+            try {
+                const container = document.getElementById('game-container');
+                if (!container) return null;
+                const canvas = container.querySelector('canvas');
+                if (!canvas || canvas.width === 0 || canvas.height === 0) return null;
+                return canvas.toDataURL('image/jpeg', 0.55);
+            } catch (_) {
+                return null;
+            }
+        }
+
+        async function captureAndSaveGameState(rom, profile, reason = 'auto_exit') {
+            if (!rom) return null;
+            const activeProfile = profile || getActiveProfile();
+            const profileId = activeProfile?.id || appState.activeProfileId || 'profile_default';
+            const sys = SYSTEMS[rom.systemId] || SYSTEMS.gba;
+            const saveId = getSaveStateKey(profileId, rom.id);
+
+            let statePayload = null;
+            let stateFormat = 'snapshot_meta';
+
+            const ejsInst = findEmulatorJsInstance();
+            try {
+                if (ejsInst && typeof ejsInst.saveState === 'function') {
+                    const rawState = await ejsInst.saveState();
+                    if (rawState) {
+                        if (rawState instanceof ArrayBuffer) {
+                            statePayload = rawState;
+                            stateFormat = 'ejs_arraybuffer';
+                        } else if (ArrayBuffer.isView(rawState)) {
+                            statePayload = rawState.buffer.slice(rawState.byteOffset, rawState.byteOffset + rawState.byteLength);
+                            stateFormat = 'ejs_typedarray';
+                        } else {
+                            statePayload = rawState;
+                            stateFormat = 'ejs_raw';
+                        }
+                    }
+                } else if (ejsInst && typeof ejsInst.getState === 'function') {
+                    const rawState = await ejsInst.getState();
+                    if (rawState) {
+                        statePayload = rawState;
+                        stateFormat = 'ejs_state';
+                    }
+                }
+            } catch (err) {
+                console.warn('EmulatorJS saveState nicht verfügbar oder fehlgeschlagen:', err);
+            }
+
+            if (!statePayload) {
+                const prev = appState.saveStatesMap[saveId];
+                statePayload = prev?.statePayload || null;
+                stateFormat = prev?.stateFormat || 'snapshot_meta';
+            }
+
+            const previewDataUrl = captureCanvasSnapshotDataUrl() || rom.cover || null;
+            const record = {
+                id: saveId,
+                profileId,
+                romId: rom.id,
+                romTitle: rom.title,
+                systemId: rom.systemId,
+                core: sys.core,
+                reason,
+                stateFormat,
+                statePayload,
+                previewDataUrl,
+                savedAt: Date.now()
+            };
+
+            appState.saveStatesMap[saveId] = record;
+            await dbPut('saveStates', record).catch((err) => {
+                console.warn('Fehler beim Speichern des Spielstands in IndexedDB:', err);
+            });
+            return record;
+        }
+
+        async function restoreSavedGameState(rom, profile, showFeedback = true) {
+            if (!rom) return false;
+            const activeProfile = profile || getActiveProfile();
+            const record = getSavedStateForRom(rom.id, activeProfile?.id);
+            if (!record) return false;
+
+            let appliedToCore = false;
+            const ejsInst = findEmulatorJsInstance();
+            try {
+                if (ejsInst && record.statePayload) {
+                    if (typeof ejsInst.loadState === 'function') {
+                        await ejsInst.loadState(record.statePayload);
+                        appliedToCore = true;
+                    } else if (typeof ejsInst.setState === 'function') {
+                        await ejsInst.setState(record.statePayload);
+                        appliedToCore = true;
+                    }
+                }
+            } catch (err) {
+                console.warn('Konnte Spielstand nicht direkt in EmulatorJS-Kern laden:', err);
+            }
+
+            const timeLabel = new Date(record.savedAt || Date.now()).toLocaleTimeString('de-DE', {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+
+            if (showFeedback) {
+                showToast(
+                    appliedToCore
+                        ? `Spielstand von ${timeLabel} wiederhergestellt`
+                        : `Letzter Spielstand (${timeLabel}) für „${rom.title}“ geladen`
+                );
+            }
+            return true;
+        }
+
+        async function manualQuickSaveCurrentGame() {
+            try {
+                vibrateFeedback();
+                const rom = appState.roms.find(r => r.id === appState.activePlayingRomId);
+                if (!rom) return;
+                const rec = await captureAndSaveGameState(rom, getActiveProfile(), 'manual_quicksave');
+                if (rec) {
+                    showToast(`Spielstand für „${rom.title}“ gespeichert`);
+                }
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        async function manualLoadCurrentGameState() {
+            try {
+                vibrateFeedback();
+                const rom = appState.roms.find(r => r.id === appState.activePlayingRomId);
+                if (!rom) return;
+                const ok = await restoreSavedGameState(rom, getActiveProfile(), true);
+                if (!ok) {
+                    showToast('Kein gespeicherter Spielstand für dieses Spiel vorhanden');
+                }
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        async function resetCurrentGameToStart() {
+            try {
+                vibrateFeedback();
+                const rom = appState.roms.find(r => r.id === appState.activePlayingRomId);
+                if (!rom) return;
+                const profile = getActiveProfile();
+                const saveId = getSaveStateKey(profile?.id, rom.id);
+                delete appState.saveStatesMap[saveId];
+                await dbDelete('saveStates', saveId);
+                appState.forceColdStartRomId = rom.id;
+                isEmulatorInitializedForSession = false;
+                await launchGame(rom.id);
+                showToast('Spielstand gelöscht – Spiel von Beginn gestartet');
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        function setGameplayPerformanceFocus(enabled) {
+            appState.gameplayPerfActive = !!enabled;
+            const profile = getActiveProfile();
+            const turboFocus = !!(enabled && profile?.settings?.turboFocus !== false);
+            const overlay = document.getElementById('emulator-overlay');
+            const perfBtn = document.getElementById('btn-perf-mode-toggle');
+
+            if (enabled) {
+                document.body.classList.add('gameplay-active');
+                if (overlay) overlay.classList.add('perf-mode-on');
+                document.body.classList.add('perf-low-blur');
+                document.body.classList.toggle('turbo-focus-active', turboFocus);
+
+                const capRatio = turboFocus ? 1 : 1.25;
+                try {
+                    if (originalDevicePixelRatio > capRatio) {
+                        Object.defineProperty(window, 'devicePixelRatio', {
+                            get: () => capRatio,
+                            configurable: true
+                        });
+                    }
+                } catch (_) {}
+            } else {
+                document.body.classList.remove('gameplay-active');
+                document.body.classList.remove('perf-low-blur');
+                document.body.classList.remove('turbo-focus-active');
+                if (overlay) overlay.classList.remove('perf-mode-on');
+                try {
+                    Object.defineProperty(window, 'devicePixelRatio', {
+                        get: () => originalDevicePixelRatio,
+                        configurable: true
+                    });
+                } catch (_) {}
+            }
+
+            if (perfBtn) {
+                const isOn = !!enabled;
+                perfBtn.textContent = isOn ? (turboFocus ? 'TURBO 1x' : 'FPS-Boost AN') : 'FPS-Boost AUS';
+                perfBtn.className = isOn
+                    ? 'flex items-center gap-1 bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-semibold px-2.5 py-1.5 rounded-full transition cursor-pointer'
+                    : 'flex items-center gap-1 bg-[#2A2D35] border border-lemu-border text-lemu-textMuted text-xs font-medium px-2.5 py-1.5 rounded-full transition cursor-pointer';
+            }
+        }
+
+        async function toggleInGamePerformanceMode() {
+            try {
+                const profile = getActiveProfile();
+                const next = !appState.gameplayPerfActive;
+                if (profile) {
+                    await saveSetting('perfMode', next);
+                }
+                setGameplayPerformanceFocus(next);
+                applyCameraLayoutForActiveGame();
+                showToast(next ? 'Single-Game Performance Modus aktiv (max. Leistung)' : 'Standard-Grafikmodus aktiv');
+            } finally {
+                enforceClickSafetyGuard();
+            }
+        }
+
+        function isDualOrMultiViewGame(rom) {
+            if (!rom) return false;
+            if (rom.systemId === 'nds') return true;
+            const combined = `${String(rom.title || '').toLowerCase()} ${String(rom.filename || '').toLowerCase()}`;
+            const multiViewKeywords = [
+                'mario kart', 'split screen', 'splitscreen', 'dual', '2p', 'vs ',
+                'goldeneye', 'perfect dark', 'time splitters', 'timesplitters',
+                'wipeout', 'micro machines', 'rbi', 'madden', 'fifa'
+            ];
+            return multiViewKeywords.some(kw => combined.includes(kw));
+        }
+
+        async function saveCameraConfig(rom, partialConfig, scope = 'game') {
+            if (!rom) return;
+            const sys = SYSTEMS[rom.systemId] || SYSTEMS.gba;
+            const key = scope === 'system' ? `sys_${sys.id}` : `game_${rom.id}`;
+            const current = appState.cameraPrefs[key] || {};
+            const updated = { ...current, ...partialConfig };
+            appState.cameraPrefs[key] = updated;
+            try {
+                await dbPut('cameraPrefs', { key, config: updated });
+            } catch (err) {
+                console.warn('Kamera-Einstellung konnte nicht gespeichert werden:', err);
+            }
+            applyCameraLayoutForActiveGame();
+        }
+
+        function isLandscapeViewport() {
+            if (window.matchMedia && window.matchMedia('(orientation: landscape)').matches) {
+                return true;
+            }
+            return window.innerWidth > window.innerHeight;
+        }
+
+        function applyCameraLayoutForActiveGame() {
+            const rom = appState.roms.find(r => r.id === appState.activePlayingRomId);
+            const viewport = document.getElementById('emulator-viewport');
+            const gameContainer = document.getElementById('game-container');
+            const badge = document.getElementById('emu-camera-badge');
+            if (!rom || !viewport || !gameContainer) return;
+
+            const sys = SYSTEMS[rom.systemId] || SYSTEMS.gba;
+            const cfg = getEffectiveCameraConfig(rom);
+            const landscape = isLandscapeViewport();
+            const profile = getActiveProfile();
+            const turboNoTransform = !!(appState.gameplayPerfActive && profile?.settings?.turboFocus !== false);
+
+            viewport.classList.remove(
+                'cam-mode-fit', 'cam-mode-stretch', 'cam-mode-wide169', 'cam-mode-classic43',
+                'nds-dual-landscape', 'nds-dual-portrait',
+                'dual-view-landscape', 'dual-view-stacked', 'dual-view-swap'
+            );
+
+            const isDualScreenSys = rom.systemId === 'nds';
+            const supportsMultiView = isDualOrMultiViewGame(rom);
+            let layoutLabel = landscape ? 'Querformat' : 'Hochformat';
+
+            const shouldSideBySide =
+                cfg.dualMode === 'side_by_side_always' ||
+                ((cfg.dualMode === 'side_by_side_landscape' || cfg.dualMode === 'auto' || !cfg.dualMode) &&
+                    landscape &&
+                    supportsMultiView);
+
+            if (shouldSideBySide) {
+                viewport.classList.add('dual-view-landscape');
+                if (isDualScreenSys) viewport.classList.add('nds-dual-landscape');
+                if (cfg.swapScreens) viewport.classList.add('dual-view-swap');
+                layoutLabel = isDualScreenSys
+                    ? (cfg.swapScreens ? 'DS: Nebeneinander (Getauscht)' : 'DS: Nebeneinander')
+                    : `${sys.short}: Nebeneinander (Dual-View)`;
+            } else if (isDualScreenSys && !landscape && cfg.dualMode !== 'stacked_always') {
+                viewport.classList.add('nds-dual-portrait');
+                const modeClass = {
+                    fit: 'cam-mode-fit',
+                    stretch: 'cam-mode-stretch',
+                    wide169: 'cam-mode-wide169',
+                    classic43: 'cam-mode-classic43'
+                }[cfg.mode] || 'cam-mode-fit';
+                viewport.classList.add(modeClass);
+                layoutLabel = 'DS: Übereinander';
+            } else if (cfg.dualMode === 'stacked_always') {
+                viewport.classList.add('dual-view-stacked');
+                layoutLabel = `${sys.short}: Übereinander`;
+            } else {
+                const modeClass = {
+                    fit: 'cam-mode-fit',
+                    stretch: 'cam-mode-stretch',
+                    wide169: 'cam-mode-wide169',
+                    classic43: 'cam-mode-classic43'
+                }[cfg.mode] || 'cam-mode-fit';
+                viewport.classList.add(modeClass);
+                const modeNames = {
+                    fit: 'Nativ / Passend',
+                    classic43: '4:3 Klassik',
+                    wide169: '16:9 Breitbild',
+                    stretch: 'Vollbild Gestreckt'
+                };
+                layoutLabel = `${sys.short} • ${modeNames[cfg.mode] || 'Passend'}`;
+            }
+
+            const scale = Number(cfg.scale || 1.0);
+            gameContainer.style.transform = (!turboNoTransform && scale !== 1.0) ? `scale(${scale})` : '';
+            if (badge) badge.textContent = layoutLabel;
+        }
+
+        function openCameraLayoutModal() {
+            vibrateFeedback();
+            const rom = appState.roms.find(r => r.id === appState.activePlayingRomId);
+            if (!rom) return;
+            const sys = SYSTEMS[rom.systemId] || SYSTEMS.gba;
+            const cfg = getEffectiveCameraConfig(rom);
+            const showDualOptions = rom.systemId === 'nds' || isDualOrMultiViewGame(rom);
+
+            openModal(
+                `Kamera & Layout • ${sys.name}`,
+                `
+                <div class="space-y-3 text-xs">
+                    <div class="bg-lemu-card p-3 rounded-xl border border-lemu-border space-y-2">
+                        <div class="font-semibold text-lemu-text">Ansichts- & Kamera-Modus</div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" id="cam-opt-fit" class="p-2.5 rounded-xl border text-left cursor-pointer ${cfg.mode === 'fit' ? 'bg-[#2B3042] border-lemu-accent text-white font-semibold' : 'bg-[#191A1F] border-lemu-border text-lemu-textMuted'}">
+                                Passend (Seitenverhältnis)
+                            </button>
+                            <button type="button" id="cam-opt-classic43" class="p-2.5 rounded-xl border text-left cursor-pointer ${cfg.mode === 'classic43' ? 'bg-[#2B3042] border-lemu-accent text-white font-semibold' : 'bg-[#191A1F] border-lemu-border text-lemu-textMuted'}">
+                                4:3 Konsole / TV
+                            </button>
+                            <button type="button" id="cam-opt-wide169" class="p-2.5 rounded-xl border text-left cursor-pointer ${cfg.mode === 'wide169' ? 'bg-[#2B3042] border-lemu-accent text-white font-semibold' : 'bg-[#191A1F] border-lemu-border text-lemu-textMuted'}">
+                                16:9 Breitbild
+                            </button>
+                            <button type="button" id="cam-opt-stretch" class="p-2.5 rounded-xl border text-left cursor-pointer ${cfg.mode === 'stretch' ? 'bg-[#2B3042] border-lemu-accent text-white font-semibold' : 'bg-[#191A1F] border-lemu-border text-lemu-textMuted'}">
+                                Vollbild Ausfüllen
+                            </button>
+                        </div>
+                    </div>
+
+                    ${showDualOptions ? `
+                    <div class="bg-lemu-card p-3 rounded-xl border border-lemu-border space-y-2">
+                        <div class="font-semibold text-lemu-accent">Dual-Screen / Zwei-Ansichten Layout</div>
+                        <div class="grid grid-cols-1 gap-1.5">
+                            <button type="button" id="dual-opt-landscape" class="p-2.5 rounded-xl border text-left cursor-pointer ${cfg.dualMode === 'side_by_side_landscape' || cfg.dualMode === 'auto' ? 'bg-[#2B3042] border-lemu-accent text-white font-semibold' : 'bg-[#191A1F] border-lemu-border text-lemu-textMuted'}">
+                                Querformat (breit): Nebeneinander • Hochformat: Übereinander
+                            </button>
+                            <button type="button" id="dual-opt-always-side" class="p-2.5 rounded-xl border text-left cursor-pointer ${cfg.dualMode === 'side_by_side_always' ? 'bg-[#2B3042] border-lemu-accent text-white font-semibold' : 'bg-[#191A1F] border-lemu-border text-lemu-textMuted'}">
+                                Immer Nebeneinander (Side-by-Side)
+                            </button>
+                            <button type="button" id="dual-opt-stacked" class="p-2.5 rounded-xl border text-left cursor-pointer ${cfg.dualMode === 'stacked_always' ? 'bg-[#2B3042] border-lemu-accent text-white font-semibold' : 'bg-[#191A1F] border-lemu-border text-lemu-textMuted'}">
+                                Übereinander (Gestapelt)
+                            </button>
+                            <button type="button" id="dual-opt-swap" class="p-2.5 rounded-xl border text-left cursor-pointer ${cfg.swapScreens ? 'bg-[#2B3042] border-lemu-accent text-white font-semibold' : 'bg-[#191A1F] border-lemu-border text-lemu-textMuted'}">
+                                Bildschirme / Ansichten tauschen (Links ↔ Rechts): ${cfg.swapScreens ? 'Aktiv' : 'Aus'}
+                            </button>
+                        </div>
+                    </div>` : ''}
+
+                    <div class="bg-lemu-card p-3 rounded-xl border border-lemu-border space-y-2">
+                        <div class="flex justify-between">
+                            <span class="font-semibold text-lemu-text">Kamera-Zoom / Skalierung</span>
+                            <span id="cam-zoom-label" class="text-lemu-accent font-semibold">${Math.round((cfg.scale || 1) * 100)}%</span>
+                        </div>
+                        <input type="range" id="cam-zoom-slider" min="0.7" max="1.4" step="0.05" value="${cfg.scale || 1.0}" class="m3-range">
+                    </div>
+                </div>
+                `,
+                [
+                    {
+                        label: 'Für ganze Konsole speichern',
+                        className: 'px-3.5 py-2 rounded-full text-xs font-medium bg-[#2A2D35] hover:bg-[#343842] text-lemu-text cursor-pointer',
+                        onClick: () => {
+                            const zoomVal = Number(document.getElementById('cam-zoom-slider')?.value || 1.0);
+                            saveCameraConfig(rom, { scale: zoomVal }, 'system');
+                            closeAllModals();
+                            showToast(`Kamera für ${sys.name} gespeichert`);
+                        }
+                    },
+                    {
+                        label: 'Für Spiel speichern',
+                        className: 'px-4 py-2 rounded-full text-xs font-semibold bg-lemu-accent text-lemu-accentDark cursor-pointer',
+                        onClick: () => {
+                            const zoomVal = Number(document.getElementById('cam-zoom-slider')?.value || 1.0);
+                            saveCameraConfig(rom, { scale: zoomVal }, 'game');
+                            closeAllModals();
+                            showToast('Kamera-Layout für dieses Spiel gespeichert');
+                        }
+                    }
+                ]
+            );
+
+            const bindModeBtn = (id, modeVal) => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.addEventListener('click', () => {
+                        saveCameraConfig(rom, { mode: modeVal }, 'game');
+                        openCameraLayoutModal();
+                    });
+                }
+            };
+            bindModeBtn('cam-opt-fit', 'fit');
+            bindModeBtn('cam-opt-classic43', 'classic43');
+            bindModeBtn('cam-opt-wide169', 'wide169');
+            bindModeBtn('cam-opt-stretch', 'stretch');
+
+            const dLand = document.getElementById('dual-opt-landscape');
+            const dSide = document.getElementById('dual-opt-always-side');
+            const dStack = document.getElementById('dual-opt-stacked');
+            const dSwap = document.getElementById('dual-opt-swap');
+            if (dLand) dLand.addEventListener('click', () => { saveCameraConfig(rom, { dualMode: 'side_by_side_landscape' }, 'game'); openCameraLayoutModal(); });
+            if (dSide) dSide.addEventListener('click', () => { saveCameraConfig(rom, { dualMode: 'side_by_side_always' }, 'game'); openCameraLayoutModal(); });
+            if (dStack) dStack.addEventListener('click', () => { saveCameraConfig(rom, { dualMode: 'stacked_always' }, 'game'); openCameraLayoutModal(); });
+            if (dSwap) dSwap.addEventListener('click', () => { saveCameraConfig(rom, { swapScreens: !cfg.swapScreens }, 'game'); openCameraLayoutModal(); });
+
+            const zoomSlider = document.getElementById('cam-zoom-slider');
+            const zoomLabel = document.getElementById('cam-zoom-label');
+            if (zoomSlider && zoomLabel) {
+                zoomSlider.addEventListener('input', (e) => {
+                    const v = Number(e.target.value);
+                    zoomLabel.textContent = `${Math.round(v * 100)}%`;
+                    saveCameraConfig(rom, { scale: v }, 'game');
+                });
+            }
+        }
+
+        async function launchGame(romId) {
+            try {
+                enforceClickSafetyGuard();
+                vibrateFeedback();
+                const rom = appState.roms.find(r => r.id === romId);
+                if (!rom || !rom.data) {
+                    showToast('Spieldatei nicht gefunden');
+                    return;
+                }
+
+                const profile = getActiveProfile();
+                const perfEnabled = profile?.settings?.perfMode !== false;
+                const shouldForceColdStart = appState.forceColdStartRomId === rom.id;
+                if (shouldForceColdStart) {
+                    appState.forceColdStartRomId = null;
+                }
+
+                if (appState.activePlayingRomId === rom.id && isEmulatorInitializedForSession && !shouldForceColdStart) {
+                    setGameplayPerformanceFocus(perfEnabled);
+                    const overlay = document.getElementById('emulator-overlay');
+                    if (overlay) {
+                        overlay.hidden = false;
+                        overlay.classList.add('active');
+                        overlay.style.pointerEvents = 'auto';
+                    }
+                    applyCameraLayoutForActiveGame();
+                    return;
+                }
+
+                appState.activePlayingRomId = rom.id;
+                isEmulatorInitializedForSession = true;
+                setGameplayPerformanceFocus(perfEnabled);
+
+                if (profile) {
+                    profile.recent = [rom.id, ...(profile.recent || []).filter(id => id !== rom.id)].slice(0, 15);
+                    await dbPut('profiles', profile).catch(() => {});
+                }
+
+                const overlay = document.getElementById('emulator-overlay');
+                const gameContainer = document.getElementById('game-container');
+                const titleEl = document.getElementById('emu-game-title');
+                const sysEl = document.getElementById('emu-game-system');
+                if (!overlay || !gameContainer) return;
+
+                const sys = SYSTEMS[rom.systemId] || SYSTEMS.gba;
+                const filterMode = profile?.settings?.displayFilter || 'Automatisch';
+                const savedState = !shouldForceColdStart && profile?.settings?.autoLoadSaveState !== false
+                    ? getSavedStateForRom(rom.id, profile?.id)
+                    : null;
+
+                if (titleEl) titleEl.textContent = rom.title;
+                if (sysEl) {
+                    sysEl.textContent = savedState
+                        ? `${sys.name} • Spielstand wird fortgesetzt`
+                        : `${sys.name} • Profil: ${profile?.name || 'Spieler 1'}`;
+                }
+
+                gameContainer.className = 'w-full h-full relative';
+                gameContainer.classList.remove('filter-crt', 'filter-lcd');
+                if (filterMode === 'CRT Scanlines') gameContainer.classList.add('filter-crt');
+                if (filterMode === 'LCD Raster') gameContainer.classList.add('filter-lcd');
+
+                if (activeRomBlobUrl) {
+                    try { URL.revokeObjectURL(activeRomBlobUrl); } catch (_) {}
+                    activeRomBlobUrl = null;
+                }
+
+                gameContainer.innerHTML = '';
+                overlay.hidden = false;
+                overlay.classList.add('active');
+                overlay.style.pointerEvents = 'auto';
+                applyCameraLayoutForActiveGame();
+
+                // Direkt als eine einzige Datei (Blob aus rom.data) starten
+                const singleBlob = (rom.data instanceof Blob)
+                    ? rom.data
+                    : new Blob([rom.data], { type: 'application/octet-stream' });
+                activeRomBlobUrl = URL.createObjectURL(singleBlob);
+
+                if (navigator.onLine && typeof window.fetch === 'function') {
+                    startEmulatorJs(gameContainer, rom, sys, activeRomBlobUrl, savedState);
+                } else {
+                    startOfflineFallbackCanvas(gameContainer, rom, sys, savedState);
+                }
+
+                if (savedState) {
+                    setTimeout(() => {
+                        if (appState.activePlayingRomId === rom.id) {
+                            restoreSavedGameState(rom, profile, true);
+                        }
+                    }, 900);
+                }
+            } catch (err) {
+                console.warn('Fehler beim Starten des Spiels:', err);
+                showToast('Spiel konnte nicht gestartet werden');
+                enforceClickSafetyGuard();
+            }
+        }
+
+        function startEmulatorJs(container, rom, sys, romUrl, savedState = null) {
+            container.innerHTML = `<div id="ejs-player" class="w-full h-full"></div>`;
+            window.EJS_player = '#ejs-player';
+            window.EJS_core = sys.core;
+            window.EJS_gameName = rom.title;
+            window.EJS_gameUrl = romUrl;
+            window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
+            window.EJS_startOnLoaded = true;
+            window.EJS_language = 'de';
+            window.EJS_onGameStart = () => {
+                if (savedState && appState.activePlayingRomId === rom.id) {
+                    restoreSavedGameState(rom, getActiveProfile(), false);
+                }
+            };
+
+            const oldScript = document.getElementById('ejs-loader-script');
+            if (oldScript) oldScript.remove();
+
+            const script = document.createElement('script');
+            script.id = 'ejs-loader-script';
+            script.src = 'https://cdn.emulatorjs.org/stable/data/loader.js';
+            script.async = true;
+            script.onerror = () => {
+                startOfflineFallbackCanvas(container, rom, sys, savedState);
+            };
+            document.body.appendChild(script);
+        }
+
+        function startOfflineFallbackCanvas(container, rom, sys, savedState = null) {
+            const savedBadge = savedState
+                ? `<p class="text-[11px] text-emerald-300 font-medium pt-1">Letzter Spielstand aktiv (${new Date(savedState.savedAt).toLocaleString('de-DE')})</p>`
+                : '';
+            container.innerHTML = `
+                <div class="w-full h-full flex flex-col items-center justify-center bg-[#0D0E12] p-6 text-center space-y-4">
+                    <div class="w-24 h-24 rounded-2xl flex items-center justify-center shadow-lg" style="background:${sys.color}">
+                        ${sys.svg}
+                    </div>
+                    <div class="space-y-1 max-w-sm">
+                        <h3 class="text-base font-semibold text-white">${escapeHtml(rom.title)}</h3>
+                        <p class="text-xs text-lemu-textMuted">Datei geladen (${((rom.size || 0) / 1024).toFixed(1)} KB • ${escapeHtml(sys.name)})</p>
+                        ${savedBadge}
+                        <p class="text-[11px] text-amber-300/90 pt-1">
+                            Für die Live-WASM-Emulation wird beim Start eine Internetverbindung zum Nachladen des ${escapeHtml(sys.core)}-Kerns benötigt.
+                        </p>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function exitEmulator() {
+            try {
+                vibrateFeedback();
+                const profile = getActiveProfile();
+                const activeRom = appState.roms.find(r => r.id === appState.activePlayingRomId);
+
+                if (activeRom && profile?.settings?.autoSave !== false) {
+                    await captureAndSaveGameState(activeRom, profile, 'exit_button');
+                    showToast(`Spielstand automatisch gespeichert (${activeRom.title})`);
+                }
+            } catch (err) {
+                console.warn('Fehler beim Sichern beim Beenden:', err);
+            } finally {
+                setGameplayPerformanceFocus(false);
+                const overlay = document.getElementById('emulator-overlay');
+                const gameContainer = document.getElementById('game-container');
+                if (overlay) {
+                    overlay.hidden = true;
+                    overlay.classList.remove('active');
+                    overlay.style.pointerEvents = 'none';
+                }
+                if (gameContainer) gameContainer.innerHTML = '';
+
+                appState.activePlayingRomId = null;
+                isEmulatorInitializedForSession = false;
+                if (activeRomBlobUrl) {
+                    try { URL.revokeObjectURL(activeRomBlobUrl); } catch (_) {}
+                    activeRomBlobUrl = null;
+                }
+                if (document.fullscreenElement && document.exitFullscreen) {
+                    document.exitFullscreen().catch(() => {});
+                }
+                renderAllViews();
+                enforceClickSafetyGuard();
+            }
+        }
+
+        function toggleEmulatorFullscreen() {
+            const overlay = document.getElementById('emulator-overlay');
+            if (!overlay) return;
+            if (!document.fullscreenElement && overlay.requestFullscreen) {
+                overlay.requestFullscreen().catch(() => {});
+            } else if (document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 10. MODALE DIALOGE & HILFSFUNKTIONEN
+         * ============================================================================
+         */
+        function openModal(title, contentHtml, buttons = []) {
+            const titleEl = document.getElementById('modal-title');
+            const contentEl = document.getElementById('modal-content');
+            const footer = document.getElementById('modal-footer');
+            const backdrop = document.getElementById('modal-backdrop');
+            if (!titleEl || !contentEl || !footer || !backdrop) return;
+
+            titleEl.textContent = title;
+            contentEl.innerHTML = contentHtml;
+            footer.innerHTML = '';
+
+            buttons.forEach(btnCfg => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = btnCfg.label;
+                btn.className = btnCfg.className;
+                btn.addEventListener('click', btnCfg.onClick);
+                footer.appendChild(btn);
+            });
+
+            backdrop.hidden = false;
+            backdrop.classList.remove('hidden');
+            backdrop.classList.add('flex', 'is-open');
+            backdrop.style.pointerEvents = 'auto';
+        }
+
+        function closeAllModals() {
+            const backdrop = document.getElementById('modal-backdrop');
+            if (!backdrop) return;
+            backdrop.hidden = true;
+            backdrop.classList.add('hidden');
+            backdrop.classList.remove('flex', 'is-open');
+            backdrop.style.pointerEvents = 'none';
+            enforceClickSafetyGuard();
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            toast.classList.add('opacity-100');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0');
+            }, 2600);
+        }
+
+        function vibrateFeedback() {
+            const profile = getActiveProfile();
+            if (profile?.settings?.vibrate && navigator.vibrate) {
+                try { navigator.vibrate(15); } catch (_) {}
+            }
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = String(str ?? '');
+            return div.innerHTML;
+        }
+
+        function openInfoModal() {
+            openModal(
+                'Old_games_emulator.html',
+                `
+                <p class="text-lemu-text font-medium">Multi-System Retro-Konsole</p>
+                <p>Sammle oben über die Sammel-Leiste eine oder mehrere ROM- oder ZIP-Dateien und klicke auf <strong class="text-white">Fertig</strong>, um sie jeweils als eine Datei zu speichern und zu starten.</p>
+                `,
+                [{ label: 'Schließen', className: 'px-5 py-2 rounded-full text-xs font-semibold bg-lemu-accent text-lemu-accentDark cursor-pointer', onClick: closeAllModals }]
+            );
+        }
+
+        function openControlsModal() {
+            openModal(
+                'Steuerung & Gamepad',
+                `
+                <p>Auf Smartphones & Tablets steht das Touch-Gamepad zur Verfügung; am PC funktionieren Tastatur und Gamepad.</p>
+                <div class="bg-lemu-card p-3 rounded-xl border border-lemu-border text-xs space-y-1.5">
+                    <div class="text-lemu-accent font-semibold">Tastaturbelegung (PC):</div>
+                    <div class="flex justify-between"><span>Steuerkreuz:</span><span class="text-white">Pfeiltasten</span></div>
+                    <div class="flex justify-between"><span>A / B:</span><span class="text-white">X / Z</span></div>
+                    <div class="flex justify-between"><span>X / Y:</span><span class="text-white">S / A</span></div>
+                    <div class="flex justify-between"><span>Start / Select:</span><span class="text-white">Enter / Shift</span></div>
+                </div>
+                `,
+                [{ label: 'Verstanden', className: 'px-5 py-2 rounded-full text-xs font-semibold bg-lemu-accent text-lemu-accentDark cursor-pointer', onClick: closeAllModals }]
+            );
+        }
+
+        function openCoresModal() {
+            const rows = Object.values(SYSTEMS).map(s => `
+                <div class="flex items-center justify-between py-2 border-b border-lemu-border/50 last:border-0 text-xs">
+                    <span class="text-lemu-text font-medium">${escapeHtml(s.name)}</span>
+                    <span class="bg-lemu-card px-2.5 py-1 rounded-md text-lemu-accent font-mono">${escapeHtml(s.core)}</span>
+                </div>
+            `).join('');
+            openModal('Emulations-Kerne', `<div>${rows}</div>`, [
+                { label: 'Fertig', className: 'px-5 py-2 rounded-full text-xs font-semibold bg-lemu-accent text-lemu-accentDark cursor-pointer', onClick: closeAllModals }
+            ]);
+        }
+
+        async function openStorageModal() {
+            const totalBytes = appState.roms.reduce((acc, r) => acc + (r.size || 0), 0);
+            const mb = (totalBytes / (1024 * 1024)).toFixed(2);
+            const savesCount = Object.keys(appState.saveStatesMap || {}).length;
+            const persisted = await requestPersistentStorageSafely();
+            const est = await getBrowserStorageEstimate();
+            const quotaRow = est
+                ? `<div class="flex justify-between"><span>Browser-Kontingent (geschätzt):</span><span class="text-lemu-accent font-semibold">${est.usageMB} / ${est.quotaMB} MB (frei: ~${est.freeMB} MB)</span></div>`
+                : '';
+
+            openModal(
+                'Speicher, Spielstände & Profile',
+                `
+                <div class="bg-lemu-card p-3.5 rounded-xl border border-lemu-border space-y-2 text-xs">
+                    <div class="flex justify-between"><span>Gespeicherte Spiele:</span><span class="text-white font-semibold">${appState.roms.length}</span></div>
+                    <div class="flex justify-between"><span>Gespeicherte Spielstände:</span><span class="text-white font-semibold">${savesCount}</span></div>
+                    <div class="flex justify-between"><span>Spiele-Größe gesamt:</span><span class="text-white font-semibold">${mb} MB</span></div>
+                    ${quotaRow}
+                    <div class="flex justify-between"><span>Persistenter Speicher:</span><span class="${persisted ? 'text-emerald-400' : 'text-amber-300'} font-semibold">${persisted ? 'Gewährt (geschützt)' : 'Browser-abhängig'}</span></div>
+                    <div class="flex justify-between"><span>Profile:</span><span class="text-white font-semibold">${appState.profiles.length}</span></div>
+                </div>
+                `,
+                [{ label: 'Schließen', className: 'px-5 py-2 rounded-full text-xs font-semibold bg-lemu-accent text-lemu-accentDark cursor-pointer', onClick: closeAllModals }]
+            );
+        }
+
+        /**
+         * ============================================================================
+         * 11. EVENT-BINDINGS & CLICK-GUARD BEIM START
+         * ============================================================================
+         */
+        function bindIfExists(id, eventName, handler) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener(eventName, (e) => {
+                    try {
+                        return handler(e);
+                    } catch (err) {
+                        console.warn(`Event-Fehler bei #${id}:`, err);
+                        enforceClickSafetyGuard();
+                    }
+                });
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            enforceClickSafetyGuard();
+
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.addEventListener('click', () => navigateTo(btn.dataset.nav));
+            });
+
+            bindIfExists('btn-header-profile', 'click', () => navigateTo('settings'));
+            bindIfExists('btn-top-add-rom', 'click', triggerRomPicker);
+            bindIfExists('btn-top-info', 'click', openInfoModal);
+            bindIfExists('settings-btn', 'click', () => navigateTo('settings'));
+
+            bindIfExists('rom-file-input', 'change', (e) => handleFilesAddedToStaging(e.target.files));
+            bindIfExists('rom-folder-input', 'change', (e) => handleFilesAddedToStaging(e.target.files));
+            bindIfExists('bios-file-input', 'change', (e) => handleBiosSelected(e.target.files));
+
+            bindIfExists('btn-staging-prev', 'click', () => stepStaging(-1));
+            bindIfExists('btn-staging-next', 'click', () => stepStaging(1));
+            bindIfExists('btn-staging-add-more', 'click', triggerRomPicker);
+            bindIfExists('btn-staging-cancel', 'click', clearStaging);
+            bindIfExists('btn-staging-done', 'click', commitStagedFiles);
+
+            bindIfExists('btn-banner-pick-rom', 'click', triggerRomPicker);
+            bindIfExists('btn-banner-pick-folder', 'click', triggerFolderPicker);
+            bindIfExists('btn-home-add-more', 'click', triggerRomPicker);
+            bindIfExists('btn-close-system-filter', 'click', closeSystemFilter);
+            bindIfExists('btn-system-add-rom', 'click', triggerRomPicker);
+
+            bindIfExists('search-input', 'input', (e) => handleSearch(e.target.value));
+            bindIfExists('search-clear-btn', 'click', clearSearch);
+
+            bindIfExists('btn-settings-back', 'click', () => navigateTo('home'));
+            bindIfExists('btn-create-profile', 'click', openCreateProfileModal);
+            bindIfExists('btn-settings-dir', 'click', triggerFolderPicker);
+            bindIfExists('btn-settings-files', 'click', triggerRomPicker);
+            bindIfExists('btn-settings-rescan', 'click', rescanLibrary);
+            bindIfExists('opt-autosave', 'change', (e) => saveSetting('autoSave', e.target.checked));
+            bindIfExists('opt-autoload-state', 'change', (e) => saveSetting('autoLoadSaveState', e.target.checked));
+            bindIfExists('opt-immersive', 'change', (e) => saveSetting('immersive', e.target.checked));
+            bindIfExists('opt-hdmode', 'change', (e) => toggleHdQuality(e.target.checked));
+            bindIfExists('opt-hdquality', 'input', (e) => updateHdQualityLabel(e.target.value));
+            bindIfExists('opt-perfmode', 'change', (e) => {
+                saveSetting('perfMode', e.target.checked);
+                if (appState.activePlayingRomId) {
+                    setGameplayPerformanceFocus(e.target.checked);
+                }
+            });
+            bindIfExists('opt-turbofocus', 'change', (e) => {
+                saveSetting('turboFocus', e.target.checked);
+                if (appState.activePlayingRomId && appState.gameplayPerfActive) {
+                    setGameplayPerformanceFocus(true);
+                    applyCameraLayoutForActiveGame();
+                }
+            });
+            bindIfExists('btn-settings-filter', 'click', cycleDisplayFilter);
+            bindIfExists('opt-vibrate', 'change', (e) => saveSetting('vibrate', e.target.checked));
+            bindIfExists('btn-settings-controls', 'click', openControlsModal);
+            bindIfExists('btn-settings-cores', 'click', openCoresModal);
+            bindIfExists('btn-settings-bios', 'click', triggerBiosPicker);
+            bindIfExists('btn-settings-storage', 'click', openStorageModal);
+
+            bindIfExists('btn-exit-emulator', 'click', exitEmulator);
+            bindIfExists('btn-quick-save-state', 'click', manualQuickSaveCurrentGame);
+            bindIfExists('btn-load-save-state', 'click', manualLoadCurrentGameState);
+            bindIfExists('btn-reset-game-start', 'click', resetCurrentGameToStart);
+            bindIfExists('btn-perf-mode-toggle', 'click', toggleInGamePerformanceMode);
+            bindIfExists('btn-camera-layout-menu', 'click', openCameraLayoutModal);
+            bindIfExists('btn-fullscreen-emulator', 'click', toggleEmulatorFullscreen);
+
+            const handleGameSuspendOrUnload = () => {
+                if (!appState.activePlayingRomId) return;
+                const profile = getActiveProfile();
+                const activeRom = appState.roms.find(r => r.id === appState.activePlayingRomId);
+                if (activeRom && profile?.settings?.autoSave !== false) {
+                    captureAndSaveGameState(activeRom, profile, 'suspend_or_leave').catch(() => {});
+                }
+            };
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) handleGameSuspendOrUnload();
+            });
+            window.addEventListener('pagehide', handleGameSuspendOrUnload);
+            window.addEventListener('beforeunload', handleGameSuspendOrUnload);
+
+            const handleViewportRotationOrResize = () => {
+                if (appState.activePlayingRomId) {
+                    applyCameraLayoutForActiveGame();
+                }
+            };
+            window.addEventListener('orientationchange', handleViewportRotationOrResize);
+            window.addEventListener('resize', handleViewportRotationOrResize);
+            if (window.screen && window.screen.orientation && typeof window.screen.orientation.addEventListener === 'function') {
+                window.screen.orientation.addEventListener('change', handleViewportRotationOrResize);
+            }
+
+            bindIfExists('btn-modal-close', 'click', closeAllModals);
+            const modalBackdrop = document.getElementById('modal-backdrop');
+            if (modalBackdrop) {
+                modalBackdrop.addEventListener('click', (e) => {
+                    if (e.target.id === 'modal-backdrop') closeAllModals();
+                });
+            }
+
+            loadInitialState();
+        });
+    </script>
+</body>
+</html>
