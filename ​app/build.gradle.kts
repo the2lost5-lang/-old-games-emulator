@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.deinname.oldgamesemulator"
+    namespace = "com.TheLost69.oldgamesemulator"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.deinname.oldgamesemulator"
+        applicationId = "com.TheLost69.oldgamesemulator"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
