@@ -31,9 +31,20 @@ jobs:
 
       - name: Create Gradle wrapper if missing
         run: |
-          cd "$GITHUB_WORKSPACE"
+          cd "${GITHUB_WORKSPACE:-$PWD}"
           if [ ! -f ./gradlew ]; then
-            gradle wrapper --gradle-version 8.9
+            mkdir -p gradle/wrapper
+            curl -sSL "https://raw.githubusercontent.com/gradle/gradle/v8.9.0/gradle/wrapper/gradle-wrapper.jar" -o gradle/wrapper/gradle-wrapper.jar
+            cat << 'EOF' > gradle/wrapper/gradle-wrapper.properties
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.9-bin.zip
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+EOF
+            curl -sSL "https://raw.githubusercontent.com/gradle/gradle/v8.9.0/gradlew" -o gradlew
           fi
           chmod +x ./gradlew
 
